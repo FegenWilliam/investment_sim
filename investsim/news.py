@@ -63,6 +63,12 @@ RUMOR_TEXT = {
         1: ["Drilling crews at {co}'s {thing} report promising signs"],
         -1: ["{co}'s {thing} well said to be coming up dry"],
     },
+    "find": {
+        1: ["{co} said to be sitting on a legendary find in its {thing}",
+            "Divers whisper that {co}'s next {thing} haul is enormous"],
+        -1: ["{co}'s latest {thing} said to be a cursed bust",
+             "{co} said to be hiding a disaster in its {thing}"],
+    },
     "breach_fine": {
         1: ["{co} expected to escape a fine over data breach"],
         -1: ["{co} faces heavy fine over data breach"],
@@ -114,6 +120,7 @@ RUMOR_TEXT = {
 FABRICATION_KINDS = {
     "Pharmaceuticals": ["earnings", "trial", "acquisition", "dividend", "buyback"],
     "Energy": ["earnings", "discovery", "contract", "dividend", "acquisition"],
+    "Rare Fantasy Goods": ["find"],
 }
 DEFAULT_FABRICATIONS = ["earnings", "product", "contract", "acquisition", "buyback", "dividend", "equity_raise"]
 
@@ -189,6 +196,8 @@ def collect_facts(state: GameState) -> List[Dict]:
                           "deadline": state.companies[p.ticker].next_earnings_week + 1 if p.kind == "dividend" else None})
     for c in state.companies.values():
         weeks_to = c.next_earnings_week - state.week
+        if data.SECTORS[c.sector].get("weekly_findings"):
+            continue    # nothing hidden to leak
         if 1 <= weeks_to <= 5:
             surprise = projected_surprise(state, c)
             if abs(surprise) > 0.02:
@@ -229,6 +238,8 @@ def generate_rumors(state: GameState, rng: random.Random) -> None:
         # a deadline never gives a fabrication away.
         if made < 3 and rng.random() < cfg["fabrication"]:
             c = rng.choice(list(state.companies.values()))
+            if data.SECTORS[c.sector].get("weekly_findings") and rng.random() > 0.15:
+                continue    # nearly rumor-proof: it publishes its own news every week
             kind = rng.choice(FABRICATION_KINDS.get(c.sector, DEFAULT_FABRICATIONS))
             if _has_open(state, outlet, c.ticker, kind):
                 continue

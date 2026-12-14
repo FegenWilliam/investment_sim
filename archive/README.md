@@ -20,10 +20,15 @@ old, unused copy of its news templates.
 
 ## TO REIMPLEMENT: fantasy market content
 
-- **Fantasy companies**: *Blue Energy Industries* (Mana Extraction, $125, very volatile) and
-  *Out of This World Enterprises* (Rare Fantasy Goods, $666, illiquid, counter-cyclical).
+- **Fantasy companies**: *Blue Energy Industries* (Mana Extraction, $125, very volatile).
   The new engine supports new sectors via `investsim/data.py` (a sector entry, a company
-  entry and storyline text), so these can come back as normal companies with fantasy flavour.
+  entry and storyline text), so it can come back as a normal company with fantasy flavour.
+
+## BROUGHT BACK
+
+- **Out of This World Enterprises (OOTW)** — rebuilt as the weekly-findings lottery stock:
+  $500, ~80% yearly volatility, 3 findings announced every week, worst week −33%, average
+  ~10% a year with a skewed payoff. See the main README and `investsim/findings.py`.
 - **Void market events**: *Void Invasion* (every company except one crashes ~99%) and
   *Void Blessing* (one company +200%).
 - Unused fantasy industries in the old news text: Golem Manufacturing, Magical Publishing,

@@ -32,6 +32,9 @@ def test_long_run_is_sane():
     for c in g.state.companies.values():
         assert math.isfinite(c.price) and c.price > 0
         weekly = [c.price_history[i] / c.price_history[i - 1] - 1 for i in range(1, len(c.price_history))]
+        if c.ticker == "OOTW":      # lottery stock: jackpots allowed, losses capped at 33%
+            assert min(weekly) > -0.34, c.ticker
+            continue
         assert max(abs(r) for r in weekly) < 0.6, c.ticker
     for a in g.state.accounts:
         assert math.isfinite(accounts.equity(g.state, a))

@@ -21,7 +21,7 @@ import re
 from contextlib import redirect_stdout
 from typing import List, Optional, Tuple
 
-from . import accounts, data, news
+from . import accounts, data, findings, news
 from .models import Account, GameState
 from .ui import HELP, money, parse_number
 
@@ -257,6 +257,29 @@ END
 ## Companies (static profile; sector cyclicality 1 = defensive .. 5 = very cyclical)
 {companies}
 
+## OOTW - Out of This World Enterprises: the lottery ticker (read this)
+- The most volatile stock in the game by far: about 80% a year (every other stock
+  is 20-32%). A normal week moves it 5-15%; a legendary week can add 30-90%.
+- Its only news is its weekly findings bulletin: every week, by company policy, it
+  announces its 3 greatest findings, good or bad (one line in turn.md, the impact of
+  each find in brackets). The stock reprices AT ONCE, in the same step: you can never
+  trade on a bulletin before the price has moved. Past bulletins do not predict the
+  next one; there is no momentum and no mean reversion to exploit.
+- Nothing about it is hidden: no rumors worth reading (any rumor about it is made up),
+  insiders know nothing extra, analysts have no edge, earnings just add up the weeks.
+- Shape of the return: fair on average (about 10% a year), but skewed. Most weeks are
+  small losses (costs, duds); rare legendary weeks pay for them. Over a 2-year game it
+  ends below its $500 start about 2 games in 3 (typical end ~$300); about 1 game in 5
+  it loses 75%+, about 1 game in 6 it more than doubles. Treat it as a lottery ticket,
+  not an investment you can analyse.
+- Worst possible week: -33%, only when an expedition finds something catastrophic
+  (illegal, cursed or dangerous to have found at all). Several bad weeks can still
+  stack, so on margin it can wipe you out quickly.
+- Very low liquidity: wide spread (about 0.6% each way plus impact), so trading it
+  in and out every week is a slow bleed.
+- Mildly counter-cyclical and barely follows the market, so a SMALL position can
+  diversify. The AI funds cap it at a few percent of their money.
+
 ## Management styles (public reputations)
 {styles}
 
@@ -274,7 +297,7 @@ below, Hold = in between. Firms revisit a rating soon after the price moves thro
 Insider filings: pre-planned sales are routine; discretionary trades by executives can be telling.
 """
 
-KIND_ORDER = ["macro", "earnings", "event", "corporate", "analyst", "insider", "rumor", "market"]
+KIND_ORDER = ["macro", "earnings", "event", "corporate", "findings", "analyst", "insider", "rumor", "market"]
 
 
 def _p(x: Optional[float], d: int = 0) -> str:
@@ -320,8 +343,13 @@ def _news_lines(v, since: int) -> List[str]:
     items.sort(key=lambda n: (n.week, KIND_ORDER.index(n.kind) if n.kind in KIND_ORDER else 99))
     multi = len({n.week for n in items}) > 1
     out = []
-    for n in items:
+    for i, n in enumerate(items):
         when = "w%d " % n.week if multi else ""
+        if n.kind == "findings":
+            if n.ref == 0:      # one line per weekly bulletin: verdict | #1 | #2 | #3
+                bulletin = findings.bulletin_lines(items[i:i + 4])[0]
+                out.append("- %s%s | %s" % (when, bulletin[0], " | ".join(bulletin[1])))
+            continue
         if n.kind == "rumor":
             c, tot, _ = v.outlet_record(n.source)
             r = v.rumor(n.ref)

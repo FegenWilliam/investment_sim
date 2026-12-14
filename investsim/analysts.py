@@ -48,9 +48,17 @@ def _stale(rating: str, target: float, price: float) -> bool:
     return upside > 0.0
 
 
+def covered(c: Company) -> bool:
+    """No firm covers a findings company: there is nothing to research that its
+    weekly bulletin has not already published."""
+    return not data.SECTORS[c.sector].get("weekly_findings")
+
+
 def init_ratings(state: GameState, rng: random.Random) -> None:
     for c in state.companies.values():
         state.ratings[c.ticker] = {}
+        if not covered(c):
+            continue
         for firm in data.ANALYST_FIRMS:
             target = _view(state, c, firm, rng)
             state.ratings[c.ticker][firm] = [_rating(target, c.price), round(target, 2), state.week]
@@ -68,6 +76,8 @@ def analyst_precision(state: GameState, firm: str) -> float:
 
 def update_ratings(state: GameState, rng: random.Random, reported: set) -> None:
     for c in state.companies.values():
+        if not covered(c):
+            continue
         for firm in data.ANALYST_FIRMS:
             old_rating, old_target, rated_week = state.ratings[c.ticker][firm]
             chance = 0.35 if c.ticker in reported else 0.06
