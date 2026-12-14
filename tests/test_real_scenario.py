@@ -1,6 +1,9 @@
 #!/usr/bin/env python3
 """Test that simulates real game scenario with multiple impacts"""
 
+import os
+import sys
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..'))
 from investment_sim import InvestmentGame, Company, LiquidityLevel, BreakingNewsSystem, PendingNewsImpact, NewsSentiment
 
 def test_real_game_scenario():

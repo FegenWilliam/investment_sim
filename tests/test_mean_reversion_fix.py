@@ -1,8 +1,9 @@
 """
 Test to verify that mean reversion no longer dampens news impacts
 """
+import os
 import sys
-sys.path.insert(0, '..')
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..'))
 
 from investment_sim import BreakingNewsSystem, Company, LiquidityLevel, PendingNewsImpact
 

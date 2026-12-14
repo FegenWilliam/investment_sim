@@ -3,6 +3,9 @@
 
 import random
 import json
+import os
+import sys
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..'))
 from investment_sim import BreakingNewsSystem, Company, LiquidityLevel, NewsReport
 
 def test_news_save_load():

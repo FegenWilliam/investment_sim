@@ -1,6 +1,9 @@
 #!/usr/bin/env python3
 """Test that multiple market impacts on the same stock are properly accumulated"""
 
+import os
+import sys
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..'))
 from investment_sim import InvestmentGame, Company, LiquidityLevel, BreakingNewsSystem, PendingNewsImpact, NewsSentiment
 
 def test_multiple_impacts_same_week():

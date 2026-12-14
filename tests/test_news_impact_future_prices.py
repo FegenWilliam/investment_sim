@@ -1,6 +1,9 @@
 #!/usr/bin/env python3
 """Test that news impacts are correctly included in future prices without double-counting"""
 
+import os
+import sys
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..'))
 from investment_sim import InvestmentGame, Company, LiquidityLevel, BreakingNewsSystem, PendingNewsImpact, NewsSentiment
 
 def test_news_impact_in_future_prices():

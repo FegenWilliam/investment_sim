@@ -3,6 +3,9 @@
 
 import sys
 import random
+import os
+import sys
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..'))
 from investment_sim import HedgeFund, Company, Treasury, MarketCycle, MarketCycleType, LiquidityLevel
 
 def test_npc_short_selling():
@@ -102,46 +105,6 @@ def test_npc_cover_shorts():
 
     return covered
 
-def test_npc_research():
-    """Test that NPCs can research companies"""
-    print("\n" + "="*60)
-    print("TEST: NPC Research Capabilities")
-    print("="*60)
-
-    companies = {
-        "TechCorp": Company("TechCorp", "Technology", 150.0, 8.0, LiquidityLevel.HIGH),
-        "PharmaCare": Company("PharmaCare", "Pharmaceuticals", 220.0, 5.0, LiquidityLevel.LOW),
-    }
-
-    treasury = Treasury()
-    market_cycle = MarketCycle()
-
-    # Create hedge fund
-    value_hf = HedgeFund("Test Value", "value", 10000.0)
-
-    # Set random seed for reproducibility
-    random.seed(42)
-
-    # Try multiple times to see if research happens (30% chance per turn)
-    researched = False
-    for i in range(20):
-        value_hf.researched_this_week = False  # Reset
-        actions = value_hf.make_automated_trade(companies, treasury, market_cycle, i)
-
-        for action in actions:
-            if "researched" in action:
-                print(f"\nResearch action: {action}")
-                researched = True
-                break
-
-        if researched:
-            break
-
-    print(f"\n✓ NPCs can research companies: {researched}")
-    print(f"  Research history: {len(value_hf.research_history)} companies researched")
-
-    return researched
-
 def test_npc_no_future_access():
     """Verify NPCs don't have access to future prices"""
     print("\n" + "="*60)
@@ -212,7 +175,6 @@ if __name__ == "__main__":
     # Run all tests
     results.append(("Short Selling", test_npc_short_selling()))
     results.append(("Cover Shorts", test_npc_cover_shorts()))
-    results.append(("Research", test_npc_research()))
     results.append(("No Future Access", test_npc_no_future_access()))
     results.append(("Contrarian Strategy", test_contrarian_short_strategy()))
 

@@ -3,8 +3,9 @@
 Test script for short selling functionality
 """
 
+import os
 import sys
-sys.path.insert(0, '/home/user/investment_sim')
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..'))
 
 from investment_sim import Player, Company, Treasury, LiquidityLevel
 

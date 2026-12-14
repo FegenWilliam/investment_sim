@@ -7,11 +7,20 @@ Requires Python 3.6+
 For Python 3.6, install: pip install dataclasses
 """
 
+import math
 import random
 import json
 from typing import Dict, List, Optional, Tuple
 from dataclasses import dataclass
 from enum import Enum
+
+
+def parse_amount(text: str) -> float:
+    """Parse a user-entered number, rejecting nan/inf (raises ValueError)."""
+    value = float(text)
+    if not math.isfinite(value):
+        raise ValueError(f"Not a finite number: {text!r}")
+    return value
 
 
 class NewsSentiment(Enum):
@@ -2201,8 +2210,10 @@ class Player:
             treasury: Treasury object (needed for equity calculation with leverage)
             gold, holy_water, etc: Special assets (needed for accurate equity calculation)
         """
-        if dollar_amount <= 0:
+        if not math.isfinite(dollar_amount) or dollar_amount <= 0:
             return False, "Invalid investment amount!"
+        if not math.isfinite(leverage) or leverage < 1.0:
+            return False, "Leverage must be a finite number of at least 1.0!"
 
         # Apply leverage multiplier to investment amount
         total_investment = dollar_amount * leverage
@@ -2567,11 +2578,7 @@ class Player:
     def check_void_stock_warning(self, void_stocks: VoidStocks) -> Tuple[bool, List[dict]]:
         """Check if any void stock purchases will be deleted next week.
         Returns (has_warning, list of at-risk purchases)"""
-        if void_stocks.is_void_week:
-            # Currently in void state, next week won't be void
-            return False, []
-
-        # Next week will be void state - check for purchases at 4 void states
+        # Void state is a 50/50 roll every week, so any batch at 4 void states could be deleted next week
         at_risk_purchases = []
         for purchase in self.void_stocks_purchases:
             if purchase['void_state_count'] == 4:
@@ -2628,8 +2635,9 @@ class Player:
         return 0.0
 
     def calculate_net_worth(self, companies: Dict[str, Company], treasury: Treasury, quantum_singularity: QuantumSingularity = None, elf_queen_water: ElfQueenWater = None, void_stocks: VoidStocks = None, void_catalyst: VoidCatalyst = None) -> float:
-        """Calculate total net worth (cash + stocks + bonds - short obligations)"""
-        net_worth = self.cash
+        """Calculate total net worth (cash + collateral + stocks + bonds - short obligations)"""
+        # Collateral is still the player's money, just locked up - it counts toward net worth
+        net_worth = self.cash + self.collateral_deposited
 
         # Add long stock value
         for company_name, shares in self.portfolio.items():
@@ -2941,8 +2949,16 @@ class Player:
                 self.cash -= repayment
                 actions.append(f"   Repaid ${repayment:.2f} of loan")
 
+        # Last resort: seize deposited collateral to pay down the loan
+        if self.check_margin_call(companies, treasury, quantum_singularity, elf_queen_water, void_stocks, void_catalyst) \
+                and self.collateral_deposited > 0 and self.borrowed_amount > 0:
+            seized = min(self.collateral_deposited, self.borrowed_amount)
+            self.collateral_deposited -= seized
+            self.borrowed_amount -= seized
+            actions.append(f"   Seized ${seized:.2f} of collateral to repay loan")
+
         # Final status
-        equity = self.calculate_equity(companies, treasury, None, elf_queen_water, void_stocks, void_catalyst)
+        equity = self.calculate_equity(companies, treasury, quantum_singularity, elf_queen_water, void_stocks, void_catalyst)
         if self.check_margin_call(companies, treasury, quantum_singularity, elf_queen_water, void_stocks, void_catalyst):
             actions.append(f"   ⚠️ WARNING: Still in margin call after full liquidation!")
             actions.append(f"   Final Equity: ${equity:.2f}, Debt: ${self.borrowed_amount:.2f}")
@@ -4685,9 +4701,9 @@ class InvestmentGame:
             print("\n" + "⚠️ " + "="*58)
             print("MARGIN CALL ALERT!")
             print("="*60)
-            print("Your equity has fallen below 30% of your total position!")
-            print("You must either deposit cash or sell assets to reduce leverage.")
             equity = player.calculate_equity(self.companies, self.treasury, self.quantum_singularity, self.elf_queen_water, self.void_stocks, self.void_catalyst)
+            print("Your equity has fallen below the required maintenance margin!")
+            print("Sell assets, repay your loan, or cover shorts before ending your turn.")
             print(f"Current Equity: ${equity:.2f}")
             print(f"Borrowed Amount: ${player.borrowed_amount:.2f}")
             print(f"Required Action: Increase equity or repay loan immediately!")
@@ -4786,14 +4802,15 @@ class InvestmentGame:
                     print("If you end your turn now, you will be subject to FORCED LIQUIDATION!")
                     print("Your equity has fallen below the required maintenance margin.")
                     print()
-                    equity = player.calculate_equity(self.companies, self.treasury, None, self.elf_queen_water, self.void_stocks, self.void_catalyst)
+                    equity = player.calculate_equity(self.companies, self.treasury, self.quantum_singularity, self.elf_queen_water, self.void_stocks, self.void_catalyst)
                     print(f"Current Equity: ${equity:.2f}")
                     print(f"Borrowed Amount: ${player.borrowed_amount:.2f}")
                     if player.borrowed_amount > 0:
                         total_position = equity + player.borrowed_amount
                         if total_position > 0:
                             equity_ratio = (equity / total_position) * 100
-                            print(f"Equity Ratio: {equity_ratio:.1f}% (Minimum Required: 30%)")
+                            min_ratio = player.get_margin_call_threshold(equity) * 100
+                            print(f"Equity Ratio: {equity_ratio:.1f}% (Minimum Required: {min_ratio:.1f}%)")
 
                     if len(player.short_positions) > 0:
                         short_value = sum(player.short_positions[name] * self.companies[name].price
@@ -4820,7 +4837,7 @@ class InvestmentGame:
                     print("\n" + "💀 " + "="*58)
                     print("💀  VOID STOCK DELETION WARNING!")
                     print("="*60)
-                    print("Next week will be a VOID STATE - the following shares will be DELETED:")
+                    print("If next week is a VOID STATE (50% chance), these shares will be DELETED:")
                     print()
                     total_at_risk = sum(p['shares'] for p in at_risk_purchases)
                     for purchase in at_risk_purchases:
@@ -4828,7 +4845,7 @@ class InvestmentGame:
                     print()
                     print(f"Total shares to be deleted: {total_at_risk}")
                     print()
-                    print("These shares have gone through 4 void states and will be consumed by the void next week!")
+                    print("These shares have gone through 4 void states - one more void state and they are gone!")
                     print()
                     print("Recommended action:")
                     print("• SELL these shares NOW before they disappear!")
@@ -4870,7 +4887,7 @@ class InvestmentGame:
 
                 # Get dollar amount to invest
                 dollar_input = input(f"How much $ to invest in {company.name}? ")
-                dollar_amount = float(dollar_input)
+                dollar_amount = parse_amount(dollar_input)
 
                 if dollar_amount <= 0:
                     print("Invalid amount!")
@@ -4882,7 +4899,7 @@ class InvestmentGame:
 
                 # Get leverage
                 leverage_input = input("Leverage multiplier (1.0 = no leverage, 2.0 = 2x, etc.): ")
-                leverage = float(leverage_input) if leverage_input.strip() else 1.0
+                leverage = parse_amount(leverage_input) if leverage_input.strip() else 1.0
 
                 if leverage < 1.0:
                     print("Leverage must be at least 1.0!")
@@ -4959,7 +4976,7 @@ class InvestmentGame:
                     success, message = player.sell_stock(company, shares=owned_shares, slippage_bank=slippage_bank_ref)
                 else:
                     try:
-                        dollar_amount = float(sell_input)
+                        dollar_amount = parse_amount(sell_input)
                         if dollar_amount <= 0:
                             print("Invalid amount!")
                             return
@@ -5273,7 +5290,7 @@ class InvestmentGame:
         print()
 
         try:
-            amount = float(input("How much to borrow? $"))
+            amount = parse_amount(input("How much to borrow? $"))
 
             if amount <= 0:
                 print("Invalid amount!")
@@ -5300,7 +5317,7 @@ class InvestmentGame:
         print()
 
         try:
-            amount = float(input("How much to repay? $"))
+            amount = parse_amount(input("How much to repay? $"))
 
             if amount <= 0:
                 print("Invalid amount!")
@@ -5331,7 +5348,7 @@ class InvestmentGame:
             return
 
         try:
-            amount = float(input("How much to borrow? $"))
+            amount = parse_amount(input("How much to borrow? $"))
 
             if amount <= 0:
                 print("Invalid amount!")
@@ -5367,7 +5384,7 @@ class InvestmentGame:
             if amount_input.lower() == 'all':
                 amount = player.slippage_bank_debt
             else:
-                amount = float(amount_input)
+                amount = parse_amount(amount_input)
 
             if amount <= 0:
                 print("Invalid amount!")
@@ -5411,7 +5428,7 @@ class InvestmentGame:
         print()
 
         try:
-            amount = float(input("How much to deposit as collateral? $"))
+            amount = parse_amount(input("How much to deposit as collateral? $"))
 
             if amount <= 0:
                 print("Invalid amount!")
@@ -5449,7 +5466,7 @@ class InvestmentGame:
             return
 
         try:
-            amount = float(input("How much to withdraw? $"))
+            amount = parse_amount(input("How much to withdraw? $"))
 
             if amount <= 0:
                 print("Invalid amount!")
@@ -5636,7 +5653,7 @@ class InvestmentGame:
     def play(self):
         """Main game loop"""
         print("\n" + "="*60)
-        print("Game Start! Each player begins with $10,000")
+        print("Game Start!" if self.round_number > 1 else "Game Start! Each player begins with $100,000")
         print("="*60)
 
         # Generate initial breaking news for week 1 (only if not already loaded from save)

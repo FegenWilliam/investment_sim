@@ -1,6 +1,9 @@
 #!/usr/bin/env python3
 """Test the new dollar-based investment system with fractional shares and leverage"""
 
+import os
+import sys
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..'))
 from investment_sim import Company, Player, Treasury, LiquidityLevel
 
 def test_fractional_shares():

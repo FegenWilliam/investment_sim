@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """Test the new breaking news system"""
 
+import os
 import sys
-sys.path.insert(0, '..')
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..'))
 
 from investment_sim import BreakingNewsSystem, Company, LiquidityLevel, EventType
 

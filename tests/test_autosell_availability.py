@@ -2,6 +2,9 @@
 """Test that Void Catalyst auto-sell properly consumes availability slot"""
 
 import random
+import os
+import sys
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..'))
 from investment_sim import Player, VoidCatalyst
 
 def test_autosell_consumes_availability():
