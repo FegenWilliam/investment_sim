@@ -22,6 +22,8 @@ from .public import PublicView
 
 MAX_POSITION = 0.25
 TRADE_THRESHOLD = 0.03      # ignore tiny rebalances (they cost spread)
+NORMAL_WEEKLY_VOL = 0.055   # above this a stock's position limit shrinks with the square of its volatility
+LOTTERY_LIMIT = 0.05        # most any fund puts in a findings (lottery) stock
 
 
 def clamp(x, lo, hi):
@@ -63,6 +65,19 @@ def own_value(v: PublicView, t: str) -> float:
     cyc = (info["cycle_score"] - 2.5) * 0.35 * (m["gdp"] - 0.02) * 2
     value = eps * (1 + g + cyc) * pe + (info["cash"] - info["debt"]) / info["shares"]
     return max(0.5, value)
+
+
+def lottery(v: PublicView, t: str) -> bool:
+    """A stock driven by its public weekly findings bulletin: earnings, trends and
+    valuations say nothing about the next draw (public: the sector blurb says so)."""
+    return bool(v.company(t)["weekly_findings"])
+
+
+def position_limit(v: PublicView, t: str) -> float:
+    """Risk control every fund uses: the wilder a stock, the smaller the most it will hold."""
+    vol = v.volatility(t, 52)
+    limit = MAX_POSITION * min(1.0, (NORMAL_WEEKLY_VOL / max(vol, 1e-6)) ** 2)
+    return min(limit, LOTTERY_LIMIT) if lottery(v, t) else limit
 
 
 def insider_score(v: PublicView, t: str, weeks: int = 13) -> float:
@@ -133,6 +148,8 @@ def recent_buyback(v: PublicView, t: str, weeks: int = 13) -> bool:
 def value_targets(v: PublicView, a: Account):
     scores = {}
     for t in v.tickers:
+        if lottery(v, t):
+            continue        # no earnings-based edge in a stock that re-rolls every week
         val = own_value(v, t)
         s = 0.5 * math.log(val / v.price(t)) + 0.5 * best_analyst_view(v, t)
         s += 0.02 * clamp(insider_score(v, t), -2, 3)
@@ -158,6 +175,8 @@ def momentum_targets(v: PublicView, a: Account):
     mem = a.memory.setdefault("stops", {})
     scores = {}
     for t in v.tickers:
+        if lottery(v, t):
+            continue        # its trends are luck, not momentum
         surprises = sum(e.surprise for e in v.earnings(t)[-3:])
         upgrades = sum(n.tone for n in v.news(8, t, ["analyst"]))
         trend = v.ret(t, 26, skip=1) - v.index_ret(26, skip=1)
@@ -303,10 +322,12 @@ def rebalance(state: GameState, a: Account, targets: Dict[str, float], index_w: 
         scale = 1.5 / gross
         targets = {t: w * scale for t, w in targets.items()}
         index_w *= scale
+    v = PublicView(state)
     plans = []
     for t in state.companies:
         cur = _position_value(state, a, t) / eq
-        tgt = targets.get(t, 0.0)
+        limit = position_limit(v, t)
+        tgt = clamp(targets.get(t, 0.0), -limit, limit)
         if abs(tgt - cur) < TRADE_THRESHOLD and not (tgt == 0 and abs(cur) > 1e-9):
             continue
         plans.append((abs(tgt) < abs(cur) or tgt * cur < 0, t, cur, tgt))

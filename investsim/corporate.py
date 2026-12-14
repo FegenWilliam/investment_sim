@@ -50,13 +50,18 @@ def projected_surprise(state: GameState, c: Company) -> float:
     return (actual - cons) / max(abs(cons), 0.01)
 
 
+def _findings_co(c: Company) -> bool:
+    return bool(data.SECTORS[c.sector].get("weekly_findings"))
+
+
 def report_earnings(state: GameState, c: Company, rng: random.Random) -> None:
     macro = state.macro
+    open_book = _findings_co(c)    # announces everything weekly: no games, no guidance, no surprises
     consensus = consensus_annual(state, c) / 4.0 * (1.0 + rng.gauss(0, 0.004))
     actual = reported_eps_annual(c, macro) / 4.0 * math.exp(rng.gauss(0, 0.008))
 
     # A dishonest management may "find" earnings to avoid a miss (hidden until exposed)
-    if actual < consensus and c.management.honesty < 0.4 and actual > 0 and rng.random() < 0.6:
+    if not open_book and actual < consensus and c.management.honesty < 0.4 and actual > 0 and rng.random() < 0.6:
         needed = consensus / actual - 1.0 + 0.004
         if needed < 0.05:
             c.accounting_inflation += needed
@@ -71,11 +76,17 @@ def report_earnings(state: GameState, c: Company, rng: random.Random) -> None:
     guidance = real_growth + bias + rng.gauss(0, 0.02 * (1.2 - c.management.competence))
     if guidance < -0.02 and c.management.honesty < 0.5 and rng.random() < 0.5:
         guidance = None
+    if open_book:
+        guidance = None
 
     interest = c.debt * interest_rate_on_debt(macro) / c.shares
     new_core = (actual * 4.0 + interest) / max(0.05, _operating_mult(c, state))
 
     def learn():
+        if open_book:
+            c.perceived_core_eps = max(0.05, new_core)
+            c.core_eps = c.perceived_core_eps
+            return
         history = c.reported_cores
         if len(history) >= 4:
             implied = math.log(max(new_core, 0.01) / max(history[-4], 0.01))
@@ -116,6 +127,8 @@ def report_earnings(state: GameState, c: Company, rng: random.Random) -> None:
 
     quarter = "%s Y%d" % (QUARTERS[c.quarter_index % 4], c.quarter_index // 4 + 1)
     guide_text = "withholds guidance" if guidance is None else "guides %.0f%% growth" % (guidance * 100)
+    if open_book:
+        guide_text = "no guidance: results are whatever the expeditions find"
     beat = "beats" if surprise > 0.005 else ("misses" if surprise < -0.005 else "matches")
     headline = "%s %s: EPS $%.2f vs $%.2f expected (%s, %+.1f%%); %s%s" % (
         c.name, quarter, actual, consensus, beat, surprise * 100, guide_text, dividend_msg)
@@ -183,6 +196,8 @@ def plan_action(state: GameState, c: Company, kind: str, week: int, rng: random.
 
 
 def plan_quarterly_actions(state: GameState, c: Company, rng: random.Random) -> None:
+    if _findings_co(c):
+        return      # company policy: its only news is the weekly findings bulletin
     if any(p.ticker == c.ticker and p.kind != "dividend" for p in state.planned):
         return
     style = c.management.style
@@ -342,7 +357,10 @@ def insider_activity(state: GameState, rng: random.Random) -> None:
     for c in state.companies.values():
         if rng.random() > 0.10:
             continue
-        ratio = true_value(state, c) / c.price
+        if _findings_co(c):
+            ratio = 1.0         # insiders know nothing the bulletin has not told everyone
+        else:
+            ratio = true_value(state, c) / c.price
         if c.accounting_inflation > 0.02:
             ratio *= 0.85      # they know the books are dressed up
         who = rng.choice(["CEO " + c.management.ceo, "CFO", "a director", "the head of sales"])

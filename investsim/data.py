@@ -80,6 +80,17 @@ SECTORS = {
         "storylines": {"contract": 5, "strike": 2, "supply_disruption": 2, "recall": 1, "lawsuit": 2,
                        "product_launch": 1, "ceo_departure": 1, "short_report": 1, "activist": 1},
     },
+    # Fantasy sector. Its news comes only from the weekly findings bulletin
+    # (investsim/findings.py): no storylines, no corporate actions, no hidden truth.
+    "Rare Fantasy Goods": {
+        "cycle_score": 1,   # public: 1 = defensive ... 5 = highly cyclical
+        "cyclicality": "Counter-cyclical: the ultra-rich buy relics in any economy",
+        "blurb": ("Lives and dies by what its expeditions dig up. By company policy it announces its 3 greatest "
+                  "findings every week, good or bad, and the stock reprices at once. Extremely volatile; "
+                  "nothing about it is hidden."),
+        "storylines": {},
+        "weekly_findings": True,
+    },
 }
 
 # ---------------------------------------------------------------------------
@@ -160,6 +171,16 @@ COMPANIES = [
          idio_vol=0.013, eps_vol=0.007, risk=0.012, cash_frac=0.05, debt_frac=0.15, payout=0.30,
          products=["Titan excavator", "RailMax signalling", "AutoFab robotics line"],
          rivals=["Steelbridge Corp", "Hanover Machines", "Vantage Heavy Industries"]),
+    # Fantasy: all the volatility comes from the weekly findings bulletin (findings.py),
+    # which moves its earnings power in public. Almost no mood (idio_vol, market_beta),
+    # no growth of its own (every penny goes back into expeditions), no dividend.
+    dict(ticker="OOTW", name="Out of This World Enterprises", sector="Rare Fantasy Goods",
+         description="Expeditions to impossible places; sells what it finds to collectors, guilds and governments.",
+         price=500.0, shares=70e6, liquidity="VERY_LOW",
+         base_growth=0.0, econ_beta=-0.3, oil_beta=0.0, rate_beta=0.0, market_beta=0.1,
+         idio_vol=0.003, eps_vol=0.0, risk=0.03, cash_frac=0.0, debt_frac=0.0, payout=0.0,
+         products=["deep-vault expeditions", "relic auctions", "collector appraisals"],
+         rivals=["Beyond Reach Holdings", "The Gilded Spade Company"]),
 ]
 
 LIQUIDITY = {
@@ -167,6 +188,7 @@ LIQUIDITY = {
     "HIGH": {"half_spread": 0.0005, "weekly_turnover": 0.04, "label": "High"},
     "MEDIUM": {"half_spread": 0.0010, "weekly_turnover": 0.025, "label": "Medium"},
     "LOW": {"half_spread": 0.0025, "weekly_turnover": 0.012, "label": "Low"},
+    "VERY_LOW": {"half_spread": 0.006, "weekly_turnover": 0.006, "label": "Very low"},
 }
 
 # ---------------------------------------------------------------------------

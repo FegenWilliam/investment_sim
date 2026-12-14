@@ -41,6 +41,29 @@ Prices move when the public learns something:
 The market under-reacts to some news and over-reacts to other news, so there is
 an edge to be found — but no guaranteed one.
 
+## Fantasy: Out of This World Enterprises (OOTW)
+
+The one fantasy company, and the lottery ticket of the board.
+
+- By company policy it announces its **3 greatest findings every week**, good or
+  bad: dragon molars, bottled thunder, the deed to the Moon, or a sealed god that
+  is illegal to have found at all. The stock reprices at once, in the same step,
+  so nobody can trade on a bulletin before the price moves.
+- About **80% yearly volatility** (every other stock is 20–32%), with almost no
+  mood swings: the findings are nearly all of it.
+- Fair on average (about 10% a year) but skewed: most weeks are small losses,
+  and rare legendary finds pay for them. Over a 2-year game it ends below its
+  $500 start about 2 games in 3, loses 75%+ about 1 game in 5, and more than
+  doubles about 1 game in 6.
+- Worst possible week: **−33%**, reached only by catastrophic finds (cursed,
+  dangerous or illegal to have found).
+- Nothing is hidden, so rumors, insiders and analysts tell you nothing (no analyst
+  covers it). Very low liquidity makes trading in and out expensive.
+- Mildly counter-cyclical and barely tied to the market. The AI funds hold at
+  most about 5% of their money in it.
+
+The findings and their balance live in `investsim/findings.py`.
+
 ## Accounts
 
 - Buy, sell, short and cover any company; buy an index fund; park cash in T-bills.
@@ -125,5 +148,5 @@ match the surprise, index volatility, whether rate expectations contradict the
 last decision, analyst ratings against their targets, repeated rumors, and
 columns that should change (52w, epsYoY, borrow fee).
 
-The old game, including the fantasy investments that will come back later, is in
-`archive/` — see `archive/README.md`.
+The old game, including the fantasy content that is coming back one piece at a
+time, is in `archive/` — see `archive/README.md`.

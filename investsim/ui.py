@@ -4,7 +4,7 @@ import os
 import time
 from typing import Dict, List, Optional
 
-from . import accounts, ai, data, engine, news
+from . import accounts, ai, data, engine, findings, news
 from .models import Account
 from .public import PublicView
 from .save import OldSaveError, load_game, save_game
@@ -118,7 +118,8 @@ class UI:
             print("%-5s %-20s %-15s %9.2f %7s %7s %6s %5.1f%% %-8s wk %d" % (
                 t, info["name"][:20], info["sector"][:15], v.price(t), pct(v.ret(t, 1)), pct(v.ret(t, 12), 0),
                 "%.1f" % pe if pe else "n/a", v.dividend_yield(t) * 100,
-                "%dB %dH %dS" % (counts["Buy"], counts["Hold"], counts["Sell"]), info["next_earnings"]))
+                "%dB %dH %dS" % (counts["Buy"], counts["Hold"], counts["Sell"]) if sum(counts.values()) else "none",
+                info["next_earnings"]))
         m = v.macro()
         print(THIN)
         print("Market Index %.1f (%s this week, %s since start)   Interest rate %.2f%%   Oil $%.0f   Survey %.1f" % (
@@ -160,7 +161,10 @@ class UI:
             print("  EPS growth vs a year ago: %s" % pct(g))
 
         target, counts = v.consensus(t)
-        print("\nAnalysts (consensus target $%.0f, %s):" % (target, pct(target / v.price(t) - 1, 0)))
+        if not v.ratings(t):
+            print("\nAnalysts: no firm covers it.")
+        else:
+            print("\nAnalysts (consensus target $%.0f, %s):" % (target, pct(target / v.price(t) - 1, 0)))
         for firm, (rating, tgt, week) in v.ratings(t).items():
             c, n, prec = v.analyst_record(firm)
             print("  %-22s %-4s target $%-7.0f (%s)   firm's record: %d/%d right" % (
@@ -179,7 +183,14 @@ class UI:
                 print("  %s: %s %s %s%s" % (week_label(x.week), x.who, "bought" if x.action == "buy" else "sold",
                                             big_money(x.value), " (pre-planned)" if x.planned else ""))
 
-        items = [n for n in v.news(13, t) if n.kind != "rumor"]
+        bulletins = findings.bulletin_lines(v.news(4, t, ["findings"]))
+        if bulletins:
+            print("\nWeekly findings (last %d weeks):" % len(bulletins))
+            for verdict, finds in bulletins:
+                print("  " + verdict)
+                for f in finds:
+                    print("      " + f)
+        items = [n for n in v.news(13, t) if n.kind not in ("rumor", "findings")]
         rumors = v.rumors(t)
         if items or rumors:
             print("\nRecent news (13 weeks):")
@@ -223,6 +234,14 @@ class UI:
             for n in sel:
                 when = "" if weeks == 1 else "[wk %d] " % n.week
                 print("  %s%s" % (when, n.headline))
+        bulletins = [n for n in items if n.kind == "findings"]
+        if bulletins:
+            shown = True
+            print("\nWEEKLY FINDINGS")
+            for verdict, finds in findings.bulletin_lines(bulletins):
+                print("  " + verdict)
+                for f in finds:
+                    print("      " + f)
         rumors = [n for n in items if n.kind == "rumor"]
         if rumors:
             shown = True
@@ -599,6 +618,10 @@ class UI:
                 print("  - " + n.headline)
             if len(important) > 14:
                 print("  ... and %d more (News menu)" % (len(important) - 14))
+        for verdict, finds in findings.bulletin_lines(report["news"]):
+            print("\n" + verdict)
+            for f in finds:
+                print("  - " + f)
         rumors = [n for n in report["news"] if n.kind == "rumor"]
         others = [n for n in report["news"] if n.kind in ("analyst", "insider")]
         if rumors or others:

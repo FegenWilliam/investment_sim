@@ -67,6 +67,7 @@ class PublicView:
                 "ceo_since": c.management.since_week, "next_earnings": c.next_earnings_week,
                 "dividend_q": c.dividend_q, "borrow_fee": c.borrow_fee, "short_interest": c.short_interest,
                 "cycle_score": data.SECTORS[c.sector]["cycle_score"],
+                "weekly_findings": bool(data.SECTORS[c.sector].get("weekly_findings")),
                 "cyclicality": data.SECTORS[c.sector]["cyclicality"], "sector_blurb": data.SECTORS[c.sector]["blurb"]}
 
     def earnings(self, t: str):

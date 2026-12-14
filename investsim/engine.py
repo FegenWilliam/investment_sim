@@ -1,9 +1,10 @@
 """Game setup and the weekly simulation step (no user interface here)."""
 import math
 import random
+import re
 from typing import Dict, List, Optional
 
-from . import accounts, analysts, corporate, data, events, market, news
+from . import accounts, analysts, corporate, data, events, findings, market, news
 from .models import Account, Company, GameState, Macro
 
 WARMUP_WEEKS = 70        # market history before the players arrive: enough for 52-week returns and year-on-year EPS
@@ -67,9 +68,12 @@ class Game:
         macro_releases(st, rng)
 
         shock = market.market_shock(st, rng)
-        sector_shocks = {s: rng.gauss(0, 0.008) for s in data.SECTORS}
+        sector_shocks = {s: rng.gauss(0, 0.001 if cfg.get("weekly_findings") else 0.008)
+                         for s, cfg in data.SECTORS.items()}
         for c in st.companies.values():
             market.step_company(st, c, shock, sector_shocks[c.sector], rng)
+            if findings.has_findings(c):
+                c.core_eps = c.perceived_core_eps     # nothing hidden: the truth is what it announces
             market.update_price(c, st.macro)
 
         for c in st.companies.values():
@@ -78,6 +82,7 @@ class Game:
         corporate.execute_planned(st, rng)
         events.advance_storylines(st, rng)
         events.spawn_storylines(st, rng)
+        findings.weekly_bulletin(st, rng)
 
         dividends = {}
         reported = set()
@@ -90,6 +95,7 @@ class Game:
 
         for c in st.companies.values():
             market.update_price(c, st.macro)
+            findings.enforce_worst_week(c, st.macro, old_prices[c.ticker])
             c.price_history.append(c.price)
             c.price_history = c.price_history[-156:]
 
@@ -97,6 +103,10 @@ class Game:
         analysts.grade_calls(st)
         news.generate_rumors(st, rng)
         news.expire_rumors(st)
+        for c in st.companies.values():      # a rumor can nudge the price after the close was recorded
+            if findings.has_findings(c):
+                findings.enforce_worst_week(c, st.macro, old_prices[c.ticker])
+                c.price_history[-1] = c.price
         market.update_index(st, old_prices, dividends)
         update_short_interest(st)
         st.index_history = st.index_history[-160:]
@@ -264,7 +274,35 @@ def _make_company(spec: dict, macro: Macro, rng: random.Random) -> Company:
         management=None, next_earnings_week=0,
         products=list(spec["products"]), rivals=list(spec["rivals"]),
     )
+    if data.SECTORS[spec["sector"]].get("weekly_findings"):
+        c.base_growth = spec["base_growth"]   # nothing hidden
+        c.reinvest = 1.0                      # every penny goes back into expeditions
     return c
+
+
+def data_price(ticker: str) -> float:
+    return next(spec["price"] for spec in data.COMPANIES if spec["ticker"] == ticker)
+
+
+def rebase_start_price(st: GameState, c: Company, price: float) -> None:
+    """Split (or reverse-split) the stock so the players start at its listed price.
+    A findings stock wanders far during the warm-up; returns and market value are
+    unchanged, only the number of shares and every per-share figure."""
+    k = price / c.price
+    c.shares /= k
+    c.price *= k
+    c.price_history = [p * k for p in c.price_history]
+    c.core_eps *= k
+    c.perceived_core_eps *= k
+    c.reported_cores = [x * k for x in c.reported_cores]
+    c.dividend_q *= k
+    for e in c.earnings:
+        e.eps *= k
+        e.consensus *= k
+        e.dividend *= k
+    for n in st.news:          # per-share dollar figures in its old earnings headlines
+        if n.ticker == c.ticker and n.kind == "earnings":
+            n.headline = re.sub(r"\$(\d+\.\d\d)", lambda m: "$%.2f" % (float(m.group(1)) * k), n.headline)
 
 
 def new_game(player_names: List[str], weeks: int = 104, seed: Optional[int] = None, ai: bool = True) -> Game:
@@ -304,6 +342,10 @@ def new_game(player_names: List[str], weeks: int = 104, seed: Optional[int] = No
     # Let the market run for a while so there is history, earnings and track records
     for _ in range(WARMUP_WEEKS):
         game.step()
+
+    for c in st.companies.values():
+        if findings.has_findings(c):
+            rebase_start_price(st, c, data_price(c.ticker))
 
     for name in player_names:
         st.accounts.append(Account(name=name, cash=STARTING_CASH, starting_cash=STARTING_CASH,
