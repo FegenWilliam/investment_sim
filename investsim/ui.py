@@ -699,6 +699,17 @@ HOW THE MARKET WORKS
 - The economy matters: the business survey turns before GDP does; interest rates move
   valuations; oil moves energy and car stocks.
 
+FANTASY STOCKS
+- OOTW (Out of This World Enterprises) is the lottery ticket: about 80% a year volatility.
+  Every week it announces its 3 greatest findings and reprices at once, so you can't
+  trade ahead of them. Nothing is hidden (rumors about it are made up, no analysts).
+  Fair on average but skewed: usually small losses, rarely a jackpot. Worst week -33%.
+- BLUE (Blue Energy Industries) is two businesses: bulk mana (guilds, cities; follows
+  the economy and oil) and household mana (homes; defensive, but prone to crazes and
+  scares). The split is shown at each set of results and moves with the news; if
+  household takes over, the stock gets calmer. Crazes mostly fade; lasting shifts
+  ("for good") stick. Household Mana Sales come out every 4 weeks.
+
 MONEY RULES
 - Buy more than your cash and you borrow on margin (interest = rate + 2.5%).
 - Total exposure is capped at 2x your net worth. Below 25% equity you get force-sold.
