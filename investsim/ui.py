@@ -4,7 +4,7 @@ import os
 import time
 from typing import Dict, List, Optional
 
-from . import accounts, ai, data, engine, findings, news
+from . import accounts, ai, data, engine, findings, news, quantum
 from .models import Account
 from .public import PublicView
 from .save import OldSaveError, load_game, save_game
@@ -367,6 +367,8 @@ class UI:
             print("Market Index fund: %s (P/L %s)" % (money(val), money(val - a.index_units * a.index_basis)))
         if a.tbills:
             print("T-bills: %s (paying %.2f%%/yr)" % (money(a.tbills), st.macro.policy_rate))
+        if a.qs_units:
+            print("%s: %s (not counted in net worth)" % (quantum.NAME, quantum.status(a)))
         print(THIN)
         if a.cash >= 0:
             print("Cash: %s (earns nothing - park it in T-bills)" % money(a.cash))
@@ -468,6 +470,28 @@ class UI:
         ok, msg = fn(st, a, dollars)
         print(msg)
 
+    def quantum_menu(self, a: Account, amount: str = "") -> None:
+        print("\n%s: $%s a unit, cash only. It can NEVER be sold and does NOT count in your net worth."
+              % (quantum.NAME, "{:,.0f}".format(quantum.PRICE)))
+        print("Every week a coin flip: heads it GIVES you cash, tails it EATS cash, the current rate x $1,000")
+        print("per unit. Both rates start at 2%; each time a side fires it rises 0.2-0.5%, up to 10%.")
+        print("An eat can push you onto margin, into a margin call, or into bankruptcy.")
+        if a.qs_units:
+            print("You hold " + quantum.status(a))
+        else:
+            print("You hold none. Your rates: give %.1f%% / eat %.1f%%" % (a.qs_give * 100, a.qs_eat * 100))
+        text = amount or ask("Units to buy (Enter to go back): ")
+        if not text:
+            return
+        units = parse_number(text)
+        if units is None:
+            print("Invalid amount.")
+            return
+        if ask("Buy %s unit(s) for %s, for good? (y/n) " % (text, money(units * quantum.PRICE))).lower() != "y":
+            return
+        ok, msg = quantum.buy(self.st, a, units)
+        print(msg)
+
     # -- turn -------------------------------------------------------------------------------------
     def turn_header(self, a: Account) -> None:
         eq = accounts.equity(self.st, a)
@@ -475,6 +499,8 @@ class UI:
         print("%s - %s   Net worth %s (%s)   Cash %s   Buying power %s" % (
             self.week_text(), a.name, money(eq), pct(eq / a.starting_cash - 1), money(a.cash),
             money(accounts.buying_power(self.st, a))))
+        if a.qs_units:
+            print(quantum.NAME + ": " + quantum.status(a))
         print("#" * 78)
 
     MENU = """
@@ -483,6 +509,7 @@ class UI:
  3 News this week      8 Short sell      13 Rivals & leaderboard
  4 News archive        9 Cover short     14 Save game
  5 Calendar           10 Index fund / T-bills   15 My portfolio
+                      16 Quantum Singularity
  0 End turn            Shortcuts: buy TECH 5000 | sell TECH all | info TECH | help
                       'note TEXT' says something to the table
                       'chatbot' hands this seat to an AI chatbot via files"""
@@ -537,6 +564,8 @@ class UI:
                 self.save_prompt()
             elif word in ("15", "portfolio", "p"):
                 self.portfolio(a)
+            elif word in ("16", "quantum"):
+                self.quantum_menu(a, parts[1] if len(parts) > 1 else "")
             elif word == "note":
                 text = cmd.split(None, 1)[1] if len(parts) > 1 else ask("Note to the table: ")
                 news.add_chatter(self.st, a.name, text)
@@ -709,6 +738,9 @@ FANTASY STOCKS
   scares). The split is shown at each set of results and moves with the news; if
   household takes over, the stock gets calmer. Crazes mostly fade; lasting shifts
   ("for good") stick. Household Mana Sales come out every 4 weeks.
+- Quantum Singularity (menu 16): $1,000 a unit, never sellable, not in net worth. Each
+  week a coin flip gives or eats cash at the current rate x $1,000 per unit. Both rates
+  start at 2% and the side that fires rises 0.2-0.5%, up to 10%. Saves you or ruins you.
 
 MONEY RULES
 - Buy more than your cash and you borrow on margin (interest = rate + 2.5%).

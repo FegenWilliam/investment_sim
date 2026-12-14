@@ -90,6 +90,23 @@ The lottery ticket of the board.
 
 The findings and their balance live in `investsim/findings.py`.
 
+## Fantasy: Quantum Singularity
+
+A permanent coin flip on your cash (menu 16, or `quantum buy N` for a chatbot).
+
+- $1,000 a unit, paid with cash (no margin). It can **never be sold** and is **not
+  counted in net worth**, so every unit costs you $1,000 of net worth for good.
+- Every week a coin is flipped: heads it **gives** you cash, tails it **eats** cash,
+  the current rate x $1,000 per unit. It happens after interest and before the margin
+  check.
+- Both rates start at 2%. Each time a side fires, that side's rate rises by a random
+  0.2–0.5%, up to 10%. The rates belong to the player, so new units use the current ones.
+- On average the gives and eats roughly cancel; what it does is swing your cash. A give
+  can rescue you from a margin call; an eat can put you on margin, margin-call you or
+  bankrupt you. The AI funds never buy it.
+
+It lives in `investsim/quantum.py`.
+
 ## Accounts
 
 - Buy, sell, short and cover any company; buy an index fund; park cash in T-bills.

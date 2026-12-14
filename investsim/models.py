@@ -195,6 +195,10 @@ class Account:
     tbills: float = 0.0
     index_units: float = 0.0
     index_basis: float = 0.0
+    qs_units: int = 0            # Quantum Singularity units (never sold, not in net worth)
+    qs_give: float = 0.02        # its current give rate
+    qs_eat: float = 0.02         # its current eat rate
+    qs_last: float = 0.0         # last week's flip (+ gave, - ate)
     bankrupt: bool = False
     starting_cash: float = 100000.0
     net_worth_history: List[float] = field(default_factory=list)
