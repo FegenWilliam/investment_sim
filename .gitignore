@@ -35,3 +35,8 @@ ENV/
 # OS
 .DS_Store
 Thumbs.db
+
+# Game saves
+savegame.json
+*.save.json
+.pytest_cache/
