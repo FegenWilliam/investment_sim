@@ -40,3 +40,6 @@ Thumbs.db
 savegame.json
 *.save.json
 .pytest_cache/
+
+# Chatbot player folders
+handoff/

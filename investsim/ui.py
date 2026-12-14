@@ -1,6 +1,9 @@
 """Terminal interface."""
+import io
 import math
 import os
+import time
+from contextlib import redirect_stdout
 from typing import Dict, List, Optional
 
 from . import accounts, ai, data, engine
@@ -84,6 +87,7 @@ def week_label(w: int) -> str:
 class UI:
     def __init__(self, game: engine.Game):
         self.game = game
+        self.last_week_text = ""     # last week's results screen, for chatbot briefings
 
     @property
     def st(self):
@@ -287,7 +291,7 @@ class UI:
         rows.sort(key=lambda r: -r[0])
         for i, (eq, a) in enumerate(rows, 1):
             ret = eq / a.starting_cash - 1
-            tag = " (AI)" if a.is_ai else ""
+            tag = " (AI)" if a.is_ai else (" (chatbot)" if a.chatbot else "")
             note = " BANKRUPT" if a.bankrupt else ""
             print("  %d. %-26s %14s  %8s%s" % (i, a.name + tag, money(eq), pct(ret), note))
         print("  %-29s %14s  %8s" % ("   Market Index (benchmark)", "", pct(idx_ret)))
@@ -452,7 +456,8 @@ class UI:
  3 News this week      8 Short sell      13 Rivals & leaderboard
  4 News archive        9 Cover short     14 Save game
  5 Calendar           10 Index fund / T-bills   15 My portfolio
- 0 End turn            Shortcuts: buy TECH 5000 | sell TECH all | info TECH | help"""
+ 0 End turn            Shortcuts: buy TECH 5000 | sell TECH all | info TECH | help
+                      'chatbot' hands this seat to an AI chatbot via files"""
 
     def player_turn(self, a: Account) -> bool:
         """Returns False if the player wants to quit the game."""
@@ -506,11 +511,64 @@ class UI:
                 self.portfolio(a)
             elif word in ("help", "h", "?"):
                 print(HELP)
+            elif word == "chatbot":
+                if ask("Hand %s's seat to a chatbot (orders via files in %s/) from now on? (y/n) " % (
+                        a.name, handoff_folder(a.name))).lower() == "y":
+                    a.chatbot = True
+                    return self.chatbot_turn(a)
             elif word in ("quit", "exit"):
                 if ask("Quit without saving? (y/n) ").lower() == "y":
                     return False
             else:
                 print("Unknown command. Type 'help' for instructions.")
+
+    def chatbot_turn(self, a: Account) -> bool:
+        """A seat played by an LLM: write its briefing files, then wait for orders.txt."""
+        from . import handoff
+        if a.bankrupt:
+            print("\n%s is bankrupt and sits out." % a.name)
+            return True
+        handoff.clear_stale(self.st, a)
+        handoff.write_turn(self, a, self.last_week_text)
+        d = os.path.abspath(handoff.folder(a.name))
+        print("\n" + "#" * 78)
+        print("%s - %s's turn (chatbot)" % (self.week_text(), a.name))
+        print("#" * 78)
+        print("Briefing written to %s" % os.path.join(d, "turn.md"))
+        print("Tell the chatbot it is week %d and to write orders.txt in that folder." % self.st.week)
+        print("Waiting for orders... (Ctrl+C for options)")
+        while True:
+            try:
+                status, lines, notes = handoff.try_orders(self.st, a)
+                if status == "done":
+                    print("\n%s's orders:" % a.name)
+                    for line in lines:
+                        print("  " + line)
+                    for note in notes:
+                        print('  %s says: "%s"' % (a.name, note))
+                    return True
+                if status == "rejected":
+                    print("Orders rejected (details in results.md): " + "; ".join(lines))
+                    print("Waiting for a corrected orders.txt...")
+                time.sleep(1)
+            except KeyboardInterrupt:
+                print("\n1) Keep waiting  2) Skip %s's turn  3) Play this turn yourself  "
+                      "4) Return the seat to a human for good  5) Save game  6) Quit" % a.name)
+                choice = ask("> ")
+                if choice == "2":
+                    handoff.note_skipped(self.st, a)
+                    return True
+                if choice == "3":
+                    return self.player_turn(a)
+                if choice == "4":
+                    a.chatbot = False
+                    return self.player_turn(a)
+                if choice == "5":
+                    self.save_prompt()
+                elif choice == "6":
+                    if ask("Quit without saving? (y/n) ").lower() == "y":
+                        return False
+                print("Waiting for orders... (Ctrl+C for options)")
 
     def save_prompt(self) -> None:
         name = ask("Save file name (Enter for savegame.json): ") or "savegame.json"
@@ -560,13 +618,18 @@ class UI:
         self.news_screen(1)
         while not self.game.is_over():
             for a in self.game.humans():
-                if not self.player_turn(a):
+                turn = self.chatbot_turn if a.chatbot else self.player_turn
+                if not turn(a):
                     return
             ai_notes = []
             for fund in self.game.ai_funds():
                 ai_notes.extend(ai.act(self.st, fund))
             report = self.game.step()
-            self.week_results(report, ai_notes)
+            buf = io.StringIO()
+            with redirect_stdout(buf):
+                self.week_results(report, ai_notes)
+            self.last_week_text = buf.getvalue().strip("\n")
+            print(self.last_week_text)
             if self.game.is_over():
                 break
             if self.game.humans() and all(a.bankrupt for a in self.game.humans()):
@@ -574,6 +637,10 @@ class UI:
                 break
             pause()
         self.leaderboard(final=True)
+        from . import handoff
+        for a in self.game.humans():
+            if a.chatbot:
+                handoff.write_game_over(self, a)
         humans = sorted(self.game.humans(), key=lambda a: -accounts.equity(self.st, a))
         if humans:
             best = humans[0]
@@ -627,11 +694,25 @@ def new_game_setup() -> Optional[engine.Game]:
     lengths = {"1": 52, "2": 104, "3": 156, "4": 0}
     choice = ask("Game length: 1) 1 year  2) 2 years  3) 3 years  4) endless  [2]: ") or "2"
     weeks = lengths.get(choice, 104)
+    bots = []
+    for name in names:
+        if ask("Is %s played by an AI chatbot (e.g. Claude) through files? (y/N): " % name).lower() == "y":
+            bots.append(name)
     with_ai = ask("Compete against the 4 AI hedge funds? (Y/n): ").lower() != "n"
     seed_text = ask("Random seed (Enter for random): ")
     seed = int(seed_text) if seed_text.isdigit() else None
     print("\nSimulating the market's recent history...")
-    return engine.new_game(names, weeks=weeks, seed=seed, ai=with_ai)
+    game = engine.new_game(names, weeks=weeks, seed=seed, ai=with_ai)
+    for name in bots:
+        game.state.account(name).chatbot = True
+        print("%s will get its briefing in %s/ - give the chatbot access to that folder only."
+              % (name, os.path.abspath(handoff_folder(name))))
+    return game
+
+
+def handoff_folder(name: str) -> str:
+    from . import handoff
+    return handoff.folder(name)
 
 
 def main() -> None:
