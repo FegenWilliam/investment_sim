@@ -30,6 +30,15 @@ def clamp(x, lo, hi):
     return max(lo, min(hi, x))
 
 
+def cycle_score(info: Dict) -> float:
+    """How cyclical a company is (1 defensive .. 5 very cyclical). A split company
+    (BLUE) mixes a cyclical bulk side (4) and a defensive household side (1) by its
+    last reported split, so the funds see it get calmer as household grows."""
+    if info.get("household_share") is not None:
+        return 4.0 - 3.0 * info["household_share"]
+    return info["cycle_score"]
+
+
 def logit(p: float) -> float:
     p = clamp(p, 0.02, 0.98)
     return math.log(p / (1 - p))
@@ -59,10 +68,10 @@ def own_value(v: PublicView, t: str) -> float:
     info = v.company(t)
     m = v.macro()
     g = own_growth_estimate(v, t)
-    r = 0.03 + 0.35 * (m["policy_rate"] - 3.0) / 100 + 0.05 + 0.004 * info["cycle_score"]
+    r = 0.03 + 0.35 * (m["policy_rate"] - 3.0) / 100 + 0.05 + 0.004 * cycle_score(info)
     g_long = clamp(0.35 * g + 0.015, -0.02, r - 0.035)
     pe = (1 - max(0.0, g_long) / 0.2) / (r - g_long)
-    cyc = (info["cycle_score"] - 2.5) * 0.35 * (m["gdp"] - 0.02) * 2
+    cyc = (cycle_score(info) - 2.5) * 0.35 * (m["gdp"] - 0.02) * 2
     value = eps * (1 + g + cyc) * pe + (info["cash"] - info["debt"]) / info["shares"]
     return max(0.5, value)
 
@@ -278,10 +287,12 @@ def macro_targets(v: PublicView, a: Account):
     reasons = {}
     for t in v.tickers:
         info = v.company(t)
-        cyc = (info["cycle_score"] - 3) / 2.0        # -1 defensive .. +1 cyclical
+        cyc = (cycle_score(info) - 3) / 2.0          # -1 defensive .. +1 cyclical
         w = 0.12 * tilt * cyc
         if info["sector"] == "Energy":
             w += clamp(oil_trend * 0.8, -0.12, 0.12)
+        if info["household_share"] is not None:     # split company: only its bulk side follows oil
+            w += clamp(oil_trend * 0.8 * (1 - info["household_share"]), -0.08, 0.08)
         if info["sector"] == "Automotive":
             w -= clamp(oil_trend * 0.4, -0.06, 0.06)
         if info["sector"] in ("Utilities", "Software") and hikes > 0:

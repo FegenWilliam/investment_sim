@@ -72,6 +72,10 @@ class Company:
     short_interest: float = 0.02  # share of the stock sold short across the whole market (public)
     disruption_weeks: int = 0    # weeks left of a strike / supply disruption
     disruption_hit: float = 0.0  # share of earnings lost while disrupted
+    # Split-demand companies only (segments.py): household vs bulk mix, crazes,
+    # sales figures. Empty for everyone else. share/fad/levels are HIDDEN;
+    # rshare (last reported mix) and sales (published figures) are public.
+    segment: Dict[str, Any] = field(default_factory=dict)
 
 
 @dataclass

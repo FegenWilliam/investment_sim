@@ -114,7 +114,11 @@ def true_value(state: GameState, c: Company) -> float:
         return fair_value(c, state.macro)     # it hides nothing
     g = c.base_growth + c.growth_boost + (c.management.competence - 0.5) * 0.03 \
         + state.macro.sector_demand.get(c.sector, 0.0)
-    return _value(c, state.macro, c.core_eps, g, state.macro.gdp_growth)
+    eps = c.core_eps
+    if c.segment:          # a household craze or scare that will fade is not worth much
+        from .segments import lasting_core_eps
+        eps = lasting_core_eps(c)
+    return _value(c, state.macro, eps, g, state.macro.gdp_growth)
 
 
 def reported_eps_annual(c: Company, macro: Macro) -> float:

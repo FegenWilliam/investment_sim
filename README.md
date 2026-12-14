@@ -41,9 +41,35 @@ Prices move when the public learns something:
 The market under-reacts to some news and over-reacts to other news, so there is
 an edge to be found — but no guaranteed one.
 
+## Fantasy: Blue Energy Industries (BLUE)
+
+The split company: two businesses in one stock, at $100.
+
+- **Bulk mana** (about 60% of profit at the start) is sold to guilds, cities and
+  the Council. It behaves like an energy company: it follows the economy and oil,
+  and has the usual storylines (rift surveys, contracts, strikes, probes).
+- **Household mana** (about 40%) is sold straight to homes. It is defensive
+  (households keep their hearths lit in a recession) but prone to crazes and scares.
+- The split moves with the news, and every set of results shows it. A run of
+  lasting household demand can make household the bigger half (about 1 game in 6).
+  The stock then swings less and is valued more like a defensive stock.
+- So there are two kinds of news, and the skill is telling which half a headline
+  hits and whether it will last. Crazes and scares are big but mostly temporary,
+  and the market tends to get carried away. Lasting shifts (new rules, a rival
+  leaving, a price cap) are smaller, and the market is slow to price them. Some
+  crazes do stick. A containment breach hits both halves at once.
+- **Household Mana Sales** come out every 4 weeks: an early, noisy read of the
+  household half, like the business survey for the economy.
+- Its scandals are mostly embarrassing rather than grave: glitter leaks, a mascot
+  insulting a duchess, pets turned faintly blue. They cost small fines and bills.
+- A bit more volatile than EnergyPlus (about 26% a year vs 24%). Analysts cover it,
+  medium liquidity, a dividend of about 2.5%.
+
+The split and its news live in `investsim/segments.py`.
+
 ## Fantasy: Out of This World Enterprises (OOTW)
 
-The one fantasy company, and the lottery ticket of the board.
+The lottery ticket of the board.
 
 - By company policy it announces its **3 greatest findings every week**, good or
   bad: dragon molars, bottled thunder, the deed to the Moon, or a sealed god that
