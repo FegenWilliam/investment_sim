@@ -4,7 +4,7 @@ import random
 import re
 from typing import Dict, List, Optional
 
-from . import accounts, analysts, corporate, data, events, findings, market, news, segments
+from . import accounts, analysts, corporate, data, events, findings, market, news, quantum, segments
 from .models import Account, Company, GameState, Macro
 
 WARMUP_WEEKS = 70        # market history before the players arrive: enough for 52-week returns and year-on-year EPS
@@ -122,6 +122,9 @@ class Game:
                 a.net_worth_history.append(0.0)
                 continue
             dividend_notes[a.name] = accounts.weekly_accrual(st, a, dividends)
+            qs_note = quantum.flip(st, a, rng)
+            if qs_note:
+                dividend_notes[a.name].append(qs_note)
             margin_notes.extend(accounts.enforce_margin(st, a))
             a.net_worth_history.append(accounts.equity(st, a))
 

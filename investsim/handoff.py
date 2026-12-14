@@ -21,7 +21,7 @@ import re
 from contextlib import redirect_stdout
 from typing import List, Optional, Tuple
 
-from . import accounts, data, findings, news
+from . import accounts, data, findings, news, quantum
 from .models import Account, GameState
 from .ui import HELP, money, parse_number
 
@@ -124,6 +124,13 @@ def parse_orders(text: str, week: int, tickers: List[str]) -> Tuple[List[Order],
                 continue
             orders.append(Order(i, line, "tbills" if word != "index" else "index", amount=amt, side=parts[1].lower()))
             continue
+        if word == "quantum":
+            n = parse_number(parts[2]) if len(parts) == 3 else None
+            if len(parts) != 3 or parts[1].lower() != "buy" or n is None or n < 1 or n != int(n):
+                errors.append("line %d: expected 'quantum buy UNITS' (a whole number), got %r" % (i, raw.strip()))
+                continue
+            orders.append(Order(i, line, "quantum", amount=parts[2], side="buy"))
+            continue
         errors.append("line %d: unknown order %r" % (i, raw.strip()))
     if file_week is None:
         errors.append("missing the 'WEEK %d' line at the top" % week)
@@ -157,6 +164,8 @@ def execute(st: GameState, a: Account, orders: List[Order]) -> List[str]:
             else:
                 dollars = accounts.index_value(st, a) if o.amount.lower() == "all" else parse_number(o.amount)
                 ok, msg = accounts.sell_index(st, a, dollars)
+        elif o.action == "quantum":
+            ok, msg = quantum.buy(st, a, parse_number(o.amount))
         else:
             if o.side == "buy":
                 dollars = max(0.0, a.cash) if o.amount.lower() == "all" else parse_number(o.amount)
@@ -216,6 +225,7 @@ END
 - First line `WEEK n` (the week in turn.md), last line `END`. Lines run top to bottom.
 - buy/short TICKER dollars|max (5000, 5k, 1.2m). sell/cover TICKER dollars|all|50%.
 - index buy|sell dollars|all. tbills buy|sell dollars|all. `pass` = no trades.
+- quantum buy UNITS (whole number): buys Quantum Singularity units, see below.
 - `memo ...` lines REPLACE memo.md (your notes to yourself across weeks; keep it short).
   No memo lines = memo.md unchanged.
 - `note ...` lines are shown to the other players (Table talk in their turn.md). The
@@ -225,10 +235,13 @@ END
 ## Rules
 - Timing: orders fill right away, one line at a time, at current prices (the prices
   in turn.md). Then the AI funds trade, then the week's news, earnings and price moves
-  happen, then interest, fees and dividends are booked and margin is checked.
+  happen, then interest, fees and dividends are booked, the Quantum Singularity
+  coin is flipped (if you hold any), and margin is checked.
 - If a line fails when it is carried out (e.g. not enough buying power, nothing to
   sell), only that line fails; the other lines still go through (see results.md).
 - Exposure = longs + shorts + index fund. Cash and T-bills are not exposure.
+  Quantum Singularity units are neither exposure nor net worth, and are never
+  sold in a margin call or bankruptcy (they keep flipping only while you are solvent).
   Exposure max 2x net worth; buying power = 2x net worth - exposure (`max` uses it).
 - Buying stocks or the index beyond your cash borrows on margin (cash goes negative)
   at policy rate + 2.5% a year, charged weekly. `index buy all` uses ALL buying
@@ -279,6 +292,19 @@ END
   in and out every week is a slow bleed.
 - Mildly counter-cyclical and barely follows the market, so a SMALL position can
   diversify. The AI funds cap it at a few percent of their money.
+
+## Quantum Singularity: a permanent coin flip (read this before buying)
+- $1,000 a unit, paid with cash you have (no margin). It can NEVER be sold and is
+  NOT counted in net worth: buying a unit lowers your net worth by $1,000 for good.
+- Every week, after interest and before the margin check, a coin is flipped for you.
+  Heads it GIVES cash, tails it EATS cash: the current rate x $1,000 x your units.
+- Both rates start at 2%. Each time a side fires, that side's rate rises by a random
+  0.2-0.5%, up to 10%. The rates are yours, not per unit: new units use them as they are.
+- No edge: 50/50 every week, and past flips say nothing about the next. On average
+  the gives and eats roughly cancel, so the $1,000 a unit is mostly a cost. What it
+  does is swing your cash: a give can rescue you from a margin call, an eat can
+  push your cash negative (a margin loan), trigger a margin call, or bankrupt you.
+- turn.md shows your units, rates and last flip. The AI funds never buy it.
 
 ## BLUE - Blue Energy Industries: the split company (read this)
 - Two businesses in one stock. Bulk mana (sold to guilds, cities and the Council)
@@ -427,6 +453,9 @@ def write_turn(ui, a: Account, root: str = ROOT) -> None:
         p, b = v.price(t), a.short_basis.get(t, v.price(t))
         pos.append("%s SHORT %.1fsh at %.2f val %s P/L %s%%" % (t, sh, b, _m(sh * p), _p(1 - p / b, 1)))
     out.append("Positions: " + ("; ".join(pos) if pos else "none"))
+    if a.qs_units:
+        out.append("Quantum Singularity (not in net worth): %s. Last flip: %s" % (
+            quantum.status(a), ("gave " if a.qs_last > 0 else "ate ") + _m(abs(a.qs_last)) if a.qs_last else "none yet"))
     if (a.longs or a.shorts) and accounts.margin_ratio(st, a) < 0.3:
         out.append("!! MARGIN WARNING: below %.0f%% equity/exposure you are force-sold at week end."
                    % (accounts.MAINTENANCE_MARGIN * 100))
