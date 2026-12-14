@@ -235,10 +235,13 @@ END
 ## Rules
 - Timing: orders fill right away, one line at a time, at current prices (the prices
   in turn.md). Then the AI funds trade, then the week's news, earnings and price moves
-  happen, then interest, fees and dividends are booked and margin is checked.
+  happen, then interest, fees and dividends are booked, the Quantum Singularity
+  coin is flipped (if you hold any), and margin is checked.
 - If a line fails when it is carried out (e.g. not enough buying power, nothing to
   sell), only that line fails; the other lines still go through (see results.md).
 - Exposure = longs + shorts + index fund. Cash and T-bills are not exposure.
+  Quantum Singularity units are neither exposure nor net worth, and are never
+  sold in a margin call or bankruptcy (they keep flipping only while you are solvent).
   Exposure max 2x net worth; buying power = 2x net worth - exposure (`max` uses it).
 - Buying stocks or the index beyond your cash borrows on margin (cash goes negative)
   at policy rate + 2.5% a year, charged weekly. `index buy all` uses ALL buying

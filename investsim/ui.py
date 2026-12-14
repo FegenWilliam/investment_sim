@@ -738,7 +738,7 @@ FANTASY STOCKS
   scares). The split is shown at each set of results and moves with the news; if
   household takes over, the stock gets calmer. Crazes mostly fade; lasting shifts
   ("for good") stick. Household Mana Sales come out every 4 weeks.
-- Quantum Singularity (menu 16): $1,000 a unit, never sellable, not in net worth. Each
+- Quantum Singularity (menu 16; chatbots: `quantum buy N`): $1,000 a unit, never sellable, not in net worth. Each
   week a coin flip gives or eats cash at the current rate x $1,000 per unit. Both rates
   start at 2% and the side that fires rises 0.2-0.5%, up to 10%. Saves you or ruins you.
 
@@ -750,7 +750,7 @@ MONEY RULES
   and must be paid for with cash (no margin).
 
 COMMANDS: buy TICKER AMOUNT | sell TICKER all/AMOUNT/50% | short ... | cover ...
-          info TICKER | portfolio | quit"""
+          quantum N | info TICKER | portfolio | quit"""
 
 
 def new_game_setup() -> Optional[engine.Game]:
