@@ -4,7 +4,7 @@ import random
 import re
 from typing import Dict, List, Optional
 
-from . import accounts, analysts, corporate, data, events, findings, market, news
+from . import accounts, analysts, corporate, data, events, findings, market, news, segments
 from .models import Account, Company, GameState, Macro
 
 WARMUP_WEEKS = 70        # market history before the players arrive: enough for 52-week returns and year-on-year EPS
@@ -72,6 +72,8 @@ class Game:
                          for s, cfg in data.SECTORS.items()}
         for c in st.companies.values():
             market.step_company(st, c, shock, sector_shocks[c.sector], rng)
+            if segments.active(c):
+                segments.step(st, c, rng)
             if findings.has_findings(c):
                 c.core_eps = c.perceived_core_eps     # nothing hidden: the truth is what it announces
             market.update_price(c, st.macro)
@@ -83,6 +85,8 @@ class Game:
         events.advance_storylines(st, rng)
         events.spawn_storylines(st, rng)
         findings.weekly_bulletin(st, rng)
+        segments.weekly_news(st, rng)
+        segments.releases(st, rng)
 
         dividends = {}
         reported = set()
@@ -277,6 +281,7 @@ def _make_company(spec: dict, macro: Macro, rng: random.Random) -> Company:
     if data.SECTORS[spec["sector"]].get("weekly_findings"):
         c.base_growth = spec["base_growth"]   # nothing hidden
         c.reinvest = 1.0                      # every penny goes back into expeditions
+    segments.init(c)
     return c
 
 
@@ -286,8 +291,8 @@ def data_price(ticker: str) -> float:
 
 def rebase_start_price(st: GameState, c: Company, price: float) -> None:
     """Split (or reverse-split) the stock so the players start at its listed price.
-    A findings stock wanders far during the warm-up; returns and market value are
-    unchanged, only the number of shares and every per-share figure."""
+    A stock wanders during the warm-up; returns and market value are unchanged,
+    only the number of shares and every per-share figure."""
     k = price / c.price
     c.shares /= k
     c.price *= k
@@ -300,9 +305,17 @@ def rebase_start_price(st: GameState, c: Company, price: float) -> None:
         e.eps *= k
         e.consensus *= k
         e.dividend *= k
-    for n in st.news:          # per-share dollar figures in its old earnings headlines
+    for r in st.ratings.get(c.ticker, {}).values():     # analysts' price targets
+        r[1] = round(r[1] * k, 2)
+    for call in st.analyst_calls:
+        if call.ticker == c.ticker:
+            call.target *= k
+            call.price *= k
+    for n in st.news:          # per-share dollar figures in its old earnings and analyst headlines
         if n.ticker == c.ticker and n.kind == "earnings":
             n.headline = re.sub(r"\$(\d+\.\d\d)", lambda m: "$%.2f" % (float(m.group(1)) * k), n.headline)
+        if n.ticker == c.ticker and n.kind == "analyst":
+            n.headline = re.sub(r"target \$(\d+)", lambda m: "target $%.0f" % (float(m.group(1)) * k), n.headline)
 
 
 def new_game(player_names: List[str], weeks: int = 104, seed: Optional[int] = None, ai: bool = True) -> Game:
@@ -346,6 +359,9 @@ def new_game(player_names: List[str], weeks: int = 104, seed: Optional[int] = No
     for c in st.companies.values():
         if findings.has_findings(c):
             rebase_start_price(st, c, data_price(c.ticker))
+        if segments.active(c):     # the players start from its listed price and mix
+            rebase_start_price(st, c, data_price(c.ticker))
+            segments.rebase_mix(c, data.SEGMENTS[c.ticker]["share"])
 
     for name in player_names:
         st.accounts.append(Account(name=name, cash=STARTING_CASH, starting_cash=STARTING_CASH,

@@ -68,7 +68,14 @@ class PublicView:
                 "dividend_q": c.dividend_q, "borrow_fee": c.borrow_fee, "short_interest": c.short_interest,
                 "cycle_score": data.SECTORS[c.sector]["cycle_score"],
                 "weekly_findings": bool(data.SECTORS[c.sector].get("weekly_findings")),
-                "cyclicality": data.SECTORS[c.sector]["cyclicality"], "sector_blurb": data.SECTORS[c.sector]["blurb"]}
+                "cyclicality": data.SECTORS[c.sector]["cyclicality"], "sector_blurb": data.SECTORS[c.sector]["blurb"],
+                # split-demand company: household side's share of profit at the last results
+                "household_share": c.segment["rshare"] if c.segment else None}
+
+    def mana_sales(self, t: str) -> List[Tuple[int, float]]:
+        """Published Household Mana Sales: (week, change on a year ago), oldest first."""
+        seg = self._st.companies[t].segment
+        return [(w, x) for w, x in seg["sales"]] if seg else []
 
     def earnings(self, t: str):
         return list(self._st.companies[t].earnings)
@@ -191,6 +198,8 @@ class PublicView:
         for c in self._st.companies.values():
             if c.next_earnings_week <= self.week + weeks_ahead:
                 items.append((c.next_earnings_week, c.ticker, "%s quarterly results" % c.name))
+            if c.segment and c.segment["next_sales"] <= self.week + weeks_ahead:
+                items.append((c.segment["next_sales"], c.ticker, "Household Mana Sales"))
         for s in self.storylines():
             if s["date"] and s["date"] <= self.week + weeks_ahead:
                 items.append((s["date"], s["ticker"], s["label"]))

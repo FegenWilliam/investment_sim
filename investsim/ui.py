@@ -141,6 +141,13 @@ class UI:
             v.price(t), big_money(info["market_cap"]), "%.1f" % pe if pe else "n/a", info["dividend_q"],
             v.dividend_yield(t) * 100, info["liquidity"]))
         print("Sector: %s (%d/5). %s" % (info["cyclicality"], info["cycle_score"], info["sector_blurb"]))
+        if info["household_share"] is not None:
+            sales = v.mana_sales(t)[-6:]
+            print("Split company: household mana %.0f%% of profit, bulk mana %.0f%% (at the last results)." % (
+                info["household_share"] * 100, (1 - info["household_share"]) * 100))
+            if sales:
+                print("Household Mana Sales vs a year ago: " + "  ".join(
+                    "%s %s" % (week_label(w), pct(x)) for w, x in sales))
         print("Balance sheet: cash %s, debt %s.   Short interest %.1f%%, cost to borrow shares: %.1f%%/yr" % (
             big_money(info["cash"]), big_money(info["debt"]), info["short_interest"] * 100, info["borrow_fee"] * 100))
         print("CEO %s (since %s) - %s" % (info["ceo"], week_label(info["ceo_since"]),

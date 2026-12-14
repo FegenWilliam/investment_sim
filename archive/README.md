@@ -18,13 +18,13 @@ old, unused copy of its news templates.
 | **Void Stocks** | Each week 50% copy a random company's price, 50% "void" ($0); shares that live through 5 void weeks are deleted | Price jumped between ~$85 and ~$666, so buying only when it copied a cheap company won on average. |
 | **Void Catalyst** | One unit exists, price only ever rises 5–10%/week, auto-sells after 4 weeks, ownership rotates between players | Guaranteed profit; price compounded forever even when unowned (billions after a few years). |
 
-## TO REIMPLEMENT: fantasy market content
-
-- **Fantasy companies**: *Blue Energy Industries* (Mana Extraction, $125, very volatile).
-  The new engine supports new sectors via `investsim/data.py` (a sector entry, a company
-  entry and storyline text), so it can come back as a normal company with fantasy flavour.
-
 ## BROUGHT BACK
+
+- **Blue Energy Industries (BLUE)**, rebuilt as the split-demand company: $100, bulk mana
+  (60%, like an energy company) plus household mana (40%, defensive, crazes and scares).
+  The split moves with the news; monthly Household Mana Sales. The old dark scandals
+  (soul trafficking, deadly mana sickness) were replaced with lighter ones. See the main
+  README and `investsim/segments.py`.
 
 - **Out of This World Enterprises (OOTW)** — rebuilt as the weekly-findings lottery stock:
   $500, ~80% yearly volatility, 3 findings announced every week, worst week −33%, average

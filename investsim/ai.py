@@ -282,6 +282,8 @@ def macro_targets(v: PublicView, a: Account):
         w = 0.12 * tilt * cyc
         if info["sector"] == "Energy":
             w += clamp(oil_trend * 0.8, -0.12, 0.12)
+        if info["household_share"] is not None:     # split company: only its bulk side follows oil
+            w += clamp(oil_trend * 0.8 * (1 - info["household_share"]), -0.08, 0.08)
         if info["sector"] == "Automotive":
             w -= clamp(oil_trend * 0.4, -0.06, 0.06)
         if info["sector"] in ("Utilities", "Software") and hikes > 0:

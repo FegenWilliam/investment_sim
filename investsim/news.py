@@ -63,6 +63,28 @@ RUMOR_TEXT = {
         1: ["Drilling crews at {co}'s {thing} report promising signs"],
         -1: ["{co}'s {thing} well said to be coming up dry"],
     },
+    "rift": {
+        1: ["Survey crews say {co}'s new rift at {thing} is holding steady",
+            "Early readings from {co}'s {thing} survey said to be very stable"],
+        -1: ["{co}'s new rift at {thing} said to be wobbling in stability tests",
+             "Survey crews worried about cracks at {co}'s {thing}"],
+    },
+    "mana_sales": {
+        1: ["Shop checks point to strong household mana sales at {co}",
+            "{co}'s household mana sales said to be running hot"],
+        -1: ["Shopkeepers say households are buying less of {co}'s mana",
+             "{co}'s household mana sales said to be slipping"],
+    },
+    "inquiry": {
+        1: ["Council inquiry said to be leaning towards clearing {co} over the {thing} breach"],
+        -1: ["Council inquiry said to blame {co} for the {thing} breach"],
+    },
+    "craze": {
+        1: ["{co}'s household craze said to have real staying power",
+            "Repeat buyers keep coming back to {co}, shop data shows"],
+        -1: ["{co}'s household craze said to be fizzling",
+             "Shops say {co}'s craze buyers are not coming back"],
+    },
     "find": {
         1: ["{co} said to be sitting on a legendary find in its {thing}",
             "Divers whisper that {co}'s next {thing} haul is enormous"],
@@ -121,6 +143,7 @@ FABRICATION_KINDS = {
     "Pharmaceuticals": ["earnings", "trial", "acquisition", "dividend", "buyback"],
     "Energy": ["earnings", "discovery", "contract", "dividend", "acquisition"],
     "Rare Fantasy Goods": ["find"],
+    "Mana Extraction": ["earnings", "rift", "mana_sales", "contract", "dividend", "acquisition"],
 }
 DEFAULT_FABRICATIONS = ["earnings", "product", "contract", "acquisition", "buyback", "dividend", "equity_raise"]
 
@@ -131,8 +154,15 @@ PREFIX = {
 }
 
 
+def possessive(name: str, text: str) -> str:
+    """"Ironclad Industries' plant", not "Ironclad Industries's plant"."""
+    return text.replace(name + "'s", name + "'") if name.endswith("s") else text
+
+
 def post(state: GameState, kind: str, ticker: Optional[str], headline: str, source: str,
          tone: int = 0, ref: int = 0) -> NewsItem:
+    if ticker and ticker in state.companies:
+        headline = possessive(state.companies[ticker].name, headline)
     item = NewsItem(week=state.week, kind=kind, ticker=ticker, headline=headline, source=source, tone=tone, ref=ref)
     state.news.append(item)
     return item
@@ -163,7 +193,7 @@ def _thing_for(c: Company, kind: str, rng: random.Random) -> str:
 def _make_rumor_headline(state: GameState, outlet: str, c: Company, kind: str, direction: int,
                          thing: str, rng: random.Random) -> str:
     style = data.OUTLETS[outlet]["style"]
-    text = rng.choice(RUMOR_TEXT[kind][direction]).format(co=c.name, thing=thing)
+    text = possessive(c.name, rng.choice(RUMOR_TEXT[kind][direction]).format(co=c.name, thing=thing))
     return rng.choice(PREFIX[style]) + text
 
 
@@ -194,6 +224,8 @@ def collect_facts(state: GameState) -> List[Dict]:
             facts.append({"key": p.fact, "ticker": p.ticker, "dir": p.fact_direction, "kind": p.kind,
                           "thing": p.params.get("thing", ""), "weight": 0.8,
                           "deadline": state.companies[p.ticker].next_earnings_week + 1 if p.kind == "dividend" else None})
+    from .segments import facts as segment_facts
+    facts.extend(segment_facts(state))
     for c in state.companies.values():
         weeks_to = c.next_earnings_week - state.week
         if data.SECTORS[c.sector].get("weekly_findings"):

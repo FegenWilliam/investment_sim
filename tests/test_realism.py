@@ -88,7 +88,7 @@ def test_ratings_agree_with_their_targets():
 def test_better_analysts_have_better_records():
     from investsim import data
     got = {f: [0, 0] for f in data.ANALYST_FIRMS}
-    for seed in range(20):
+    for seed in range(60):     # firm-wide hit rates are noisy: 20 games can flip the order
         g = _run(600 + seed, 104, funds=False)
         st = g.state
         start = {f: list(st.analyst_stats[f]) for f in got}
@@ -99,7 +99,7 @@ def test_better_analysts_have_better_records():
             got[f][1] += st.analyst_stats[f][1] - start[f][1]
     rate = {f: c / n for f, (c, n) in got.items()}
     assert rate["Halvorsen & Pike"] > rate["Bluefin Partners"] + 0.02, rate
-    assert all(n > 20 * 104 / 13 * 3 for _, n in got.values()), "each firm should get several grades a quarter"
+    assert all(n > 60 * 104 / 13 * 3 for _, n in got.values()), "each firm should get several grades a quarter"
 
 
 def test_one_drug_trial_does_not_double_a_big_pharma():

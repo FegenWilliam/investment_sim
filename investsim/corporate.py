@@ -9,7 +9,7 @@ before good news, and a dishonest one may dress up a bad quarter.
 import math
 import random
 
-from . import data
+from . import data, segments
 from .events import (kick, market_cap, money, new_management, pay, start_ceo_departure, start_integration,
                      start_product_launch)
 from .market import (clamp, cyclical_growth, interest_rate_on_debt, macro_multiplier, reported_eps_annual,
@@ -26,6 +26,7 @@ TARGET_NOUNS = {
     "Automotive": ["Battery Systems", "Mobility"], "Consumer Electronics": ["Audio", "Wearables"],
     "Banking": ["Payments", "Asset Management"], "Retail": ["Outfitters", "Online"],
     "Utilities": ["Renewables", "Water"], "Industrials": ["Robotics", "Aerospace"],
+    "Mana Extraction": ["Ley Works", "Crystal Company", "Hearthware"],
 }
 
 
@@ -104,7 +105,10 @@ def report_earnings(state: GameState, c: Company, rng: random.Random) -> None:
         pg = clamp(pg, c.perceived_growth - 0.02, c.perceived_growth + 0.02)
         c.perceived_growth = clamp(pg, -0.08, 0.20)
         c.perceived_core_eps = max(0.05, new_core)
+        if c.segment:            # results show the split between the two businesses
+            split_text.append(segments.on_earnings(c))
 
+    split_text = []
     reprice(c, macro, learn, immediate=0.65)
     kick(c, state, clamp(0.3 * surprise, -0.04, 0.04))   # headline reaction on top
     c.reported_cores.append(new_core)
@@ -130,8 +134,8 @@ def report_earnings(state: GameState, c: Company, rng: random.Random) -> None:
     if open_book:
         guide_text = "no guidance: results are whatever the expeditions find"
     beat = "beats" if surprise > 0.005 else ("misses" if surprise < -0.005 else "matches")
-    headline = "%s %s: EPS $%.2f vs $%.2f expected (%s, %+.1f%%); %s%s" % (
-        c.name, quarter, actual, consensus, beat, surprise * 100, guide_text, dividend_msg)
+    headline = "%s %s: EPS $%.2f vs $%.2f expected (%s, %+.1f%%); %s%s%s" % (
+        c.name, quarter, actual, consensus, beat, surprise * 100, guide_text, "".join(split_text), dividend_msg)
     post(state, "earnings", c.ticker, headline, "Earnings report", 1 if surprise > 0 else -1)
     from .models import EarningsReport
     c.earnings.append(EarningsReport(week=state.week, quarter=quarter, eps=actual, consensus=consensus,

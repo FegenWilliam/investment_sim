@@ -80,6 +80,19 @@ SECTORS = {
         "storylines": {"contract": 5, "strike": 2, "supply_disruption": 2, "recall": 1, "lawsuit": 2,
                        "product_launch": 1, "ceo_departure": 1, "short_report": 1, "activist": 1},
     },
+    # Fantasy sector: a split-demand company (investsim/segments.py). Bulk sales to
+    # guilds and cities follow the economy and oil; household sales hold up in bad times.
+    "Mana Extraction": {
+        "cycle_score": 3,   # public: 1 = defensive ... 5 = highly cyclical
+        "cyclicality": "Split: bulk sales follow the economy and oil; household sales hold up in bad times",
+        "blurb": ("Two businesses in one: bulk mana sold to guilds, cities and the Council (like an energy "
+                  "company, tied to the economy and oil) and mana sold straight to households (steady, but "
+                  "prone to crazes and scares). Which half is bigger shifts over time, and decides how the "
+                  "stock behaves. Monthly Household Mana Sales figures track the household side."),
+        "storylines": {"discovery": 5, "contract": 2, "strike": 2, "regulatory_probe": 2, "lawsuit": 2,
+                       "recall": 2, "product_launch": 2, "containment_breach": 2, "supply_disruption": 1,
+                       "ceo_departure": 1, "short_report": 1, "activist": 1},
+    },
     # Fantasy sector. Its news comes only from the weekly findings bulletin
     # (investsim/findings.py): no storylines, no corporate actions, no hidden truth.
     "Rare Fantasy Goods": {
@@ -171,6 +184,15 @@ COMPANIES = [
          idio_vol=0.013, eps_vol=0.007, risk=0.012, cash_frac=0.05, debt_frac=0.15, payout=0.30,
          products=["Titan excavator", "RailMax signalling", "AutoFab robotics line"],
          rivals=["Steelbridge Corp", "Hanover Machines", "Vantage Heavy Industries"]),
+    # Fantasy: a split-demand company (segments.py). The betas and risk below are only
+    # starting values: every week they are blended from SEGMENTS by its public mix.
+    dict(ticker="BLUE", name="Blue Energy Industries", sector="Mana Extraction",
+         description="Pulls mana from rifts; sells it in bulk to guilds and cities, and direct to households.",
+         price=100.0, shares=1.2e9, liquidity="MEDIUM",
+         base_growth=0.03, econ_beta=0.66, oil_beta=0.39, rate_beta=0.0, market_beta=0.82,
+         idio_vol=0.015, eps_vol=0.005, risk=0.012, cash_frac=0.04, debt_frac=0.15, payout=0.32,
+         products=["Glimmerdeep", "Azure Fen", "Stormcrown", "Hollowmere"],     # its rifts
+         rivals=["Arcanum Power", "Ley & Sons", "Starwell Collective"]),
     # Fantasy: all the volatility comes from the weekly findings bulletin (findings.py),
     # which moves its earnings power in public. Almost no mood (idio_vol, market_beta),
     # no growth of its own (every penny goes back into expeditions), no dividend.
@@ -182,6 +204,21 @@ COMPANIES = [
          products=["deep-vault expeditions", "relic auctions", "collector appraisals"],
          rivals=["Beyond Reach Holdings", "The Gilded Spade Company"]),
 ]
+
+# Split-demand companies (segments.py). ``share`` = household side's share of
+# operating profits at the start. Each side has its own sensitivities; the company
+# uses a blend weighted by its public mix, so a household-heavy company behaves
+# (and is valued) more like a defensive stock.
+SEGMENTS = {
+    "BLUE": {
+        "share": 0.40,
+        "consumer_name": "household mana", "wholesale_name": "bulk mana",
+        "wholesale": {"econ_beta": 1.0, "oil_beta": 0.55, "market_beta": 1.0, "risk": 0.016},
+        "consumer": {"econ_beta": 0.15, "oil_beta": 0.15, "market_beta": 0.55, "risk": 0.006},
+        "consumer_products": ["Blue Hearth home crystal", "WardWell door wards", "ManaMatic kettle",
+                              "Glowpaper lamp refills", "Blue+ mana subscription"],
+    },
+}
 
 LIQUIDITY = {
     # half bid-ask spread, share of market cap traded per week

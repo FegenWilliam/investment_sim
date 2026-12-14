@@ -108,9 +108,9 @@ LAWSUIT_TYPES = {
     "class action": (None, "Shareholders file {amt} class action against {co} over misleading statements"),
     "antitrust": (["Software", "Banking", "Retail"],
                   "Government files {amt} antitrust suit against {co} over {thing}"),
-    "environmental": (["Energy", "Utilities", "Industrials"],
+    "environmental": (["Energy", "Utilities", "Industrials", "Mana Extraction"],
                       "State sues {co} for {amt} over pollution near its {thing} operations"),
-    "consumer": (["Retail", "Automotive", "Consumer Electronics", "Banking"],
+    "consumer": (["Retail", "Automotive", "Consumer Electronics", "Banking", "Mana Extraction"],
                  "Consumers sue {co} for {amt} claiming {thing} was mis-sold"),
 }
 
@@ -177,7 +177,7 @@ def advance_lawsuit(state: GameState, s: Storyline, rng: random.Random) -> None:
 # Product launch
 # ---------------------------------------------------------------------------
 def start_product_launch(state: GameState, c: Company, rng: random.Random, product: str = "") -> Storyline:
-    product = product or rng.choice(c.products)
+    product = product or rng.choice(data.SEGMENTS.get(c.ticker, {}).get("consumer_products") or c.products)
     quality = rng.gauss((c.management.competence - 0.5) * 1.2, 1.0)
     weeks = rng.randint(4, 9)
     s = _story(state, "product_launch", c, state.week + weeks, True,
@@ -318,6 +318,8 @@ PROBE_TOPICS = {
     "Software": ["how it handles user data", "app store pricing", "AI safety claims"],
     "Pharmaceuticals": ["drug pricing", "marketing to doctors", "a manufacturing plant"],
     "Energy": ["emissions reporting", "pipeline safety"],
+    "Mana Extraction": ["rift safety inspections", "how strong it says its home crystals are",
+                        "household mana pricing", "its ley line permits"],
     "Utilities": ["price increases", "storm outage response", "safety inspections"],
 }
 
@@ -366,6 +368,8 @@ RECALL_UNITS = {
     "Retail": ("products", "a food safety scare", "unsafe children's toys"),
     "Semiconductors": ("chips", "a design flaw", "a manufacturing defect"),
     "Industrials": ("machines", "a hydraulic fault", "a safety sensor defect"),
+    "Mana Extraction": ("home crystals", "overheating hearth crystals", "crystals that hum all night",
+                        "door wards that lock out their owners"),
 }
 
 
@@ -451,6 +455,7 @@ CONTRACT_TEXT = {
     "Software": ("a multi-year cloud contract with the Defense Department", "defense cloud"),
     "Semiconductors": ("an exclusive chip supply deal with {rival}", "chip supply"),
     "Energy": ("a 20-year gas supply contract with a European utility", "gas supply"),
+    "Mana Extraction": ("a 10-year bulk mana supply deal with the Guild of Lamplighters", "guild supply"),
     "Banking": ("the mandate to run a national pension fund", "pension fund"),
     "Utilities": ("a long-term deal to power a hyperscale data center", "data center power"),
     "Industrials": ("a national high-speed rail contract", "high-speed rail"),
@@ -499,6 +504,7 @@ DISRUPTION_TEXT = {
     "Consumer Electronics": "Component shortage delays {co} shipments",
     "Retail": "Port congestion leaves {co} shelves short ahead of the holidays",
     "Industrials": "Steel shortage slows {co} production",
+    "Mana Extraction": "Ley line storm forces {co} to shut three rifts",
 }
 
 
@@ -583,11 +589,16 @@ def start_discovery(state: GameState, c: Company, rng: random.Random) -> Storyli
     field = rng.choice(c.products)
     success = rng.random() < rng.uniform(0.3, 0.6)
     weeks = rng.randint(6, 12)
+    mana = c.sector == "Mana Extraction"
     s = _story(state, "discovery", c, state.week + weeks, True,
-               "Drilling results at %s due week %d" % (field, state.week + weeks), success=success, field=field)
-    _set_fact(s, "discovery", 1 if success else -1, field)
-    post(state, "event", c.ticker, "%s starts exploration drilling at %s; results expected week %d"
-         % (c.name, field, state.week + weeks), COMPANY_SOURCE, 0, s.id)
+               "%s results at %s due week %d" % ("Rift stability" if mana else "Drilling", field, state.week + weeks),
+               success=success, field=field)
+    _set_fact(s, "rift" if mana else "discovery", 1 if success else -1, field)
+    if mana:
+        text = "%s opens a new rift survey at %s; stability results expected week %d"
+    else:
+        text = "%s starts exploration drilling at %s; results expected week %d"
+    post(state, "event", c.ticker, text % (c.name, field, state.week + weeks), COMPANY_SOURCE, 0, s.id)
     return s
 
 
@@ -602,14 +613,21 @@ def advance_discovery(state: GameState, s: Storyline, rng: random.Random) -> Non
             c.growth_boost += 0.01
             c.perceived_growth += 0.01
         reprice(c, state.macro, found, immediate=0.8)
-        post(state, "event", c.ticker, "%s strikes major find at %s, estimated %d million barrels"
-             % (c.name, s.params["field"], int(size * 8000)), COMPANY_SOURCE, 1, s.id)
+        if c.sector == "Mana Extraction":
+            post(state, "event", c.ticker, "New rift at %s holds stable: %s adds about %.0f%% to its bulk mana output"
+                 % (s.params["field"], c.name, size * 100 / 0.6), COMPANY_SOURCE, 1, s.id)
+        else:
+            post(state, "event", c.ticker, "%s strikes major find at %s, estimated %d million barrels"
+                 % (c.name, s.params["field"], int(size * 8000)), COMPANY_SOURCE, 1, s.id)
     else:
         cost = market_cap(c) * 0.004
         reprice(c, state.macro, lambda: pay(c, cost), immediate=1.0)
         kick(c, state, -0.025)        # the hope of a find that was in the price is gone
-        post(state, "event", c.ticker, "%s's %s well comes up dry; %s written off" % (c.name, s.params["field"], stake(c, cost)),
-             COMPANY_SOURCE, -1, s.id)
+        if c.sector == "Mana Extraction":
+            text = "%s's new rift at %s fizzles out in testing (harmlessly, mostly); %s written off"
+        else:
+            text = "%s's %s well comes up dry; %s written off"
+        post(state, "event", c.ticker, text % (c.name, s.params["field"], stake(c, cost)), COMPANY_SOURCE, -1, s.id)
     _close(state, s)
 
 
@@ -733,6 +751,18 @@ ADVANCERS = {
 EXCLUSIVE = {"ceo_departure", "supply_disruption", "strike", "short_report", "activist"}
 
 
+def _run(fn, state: GameState, c: Company, kind: str, target, rng: random.Random) -> None:
+    """Run a storyline step; on a split-demand company, book its effect on
+    earnings to the side of the business it hits (segments.py)."""
+    if not c.segment:
+        fn(state, target, rng)
+        return
+    from . import segments
+    before = segments.snapshot(c)
+    fn(state, target, rng)
+    segments.attribute(c, before, segments.STORY_SIDE.get(kind))
+
+
 def spawn_storylines(state: GameState, rng: random.Random) -> None:
     for c in state.companies.values():
         active = [s for s in state.storylines if s.active and s.ticker == c.ticker]
@@ -757,11 +787,11 @@ def spawn_storylines(state: GameState, rng: random.Random) -> None:
         if not kinds:
             continue
         kind = rng.choices(kinds, weights=[weights[k] for k in kinds])[0]
-        STARTERS[kind](state, c, rng)
+        _run(STARTERS[kind], state, c, kind, c, rng)
 
 
 def advance_storylines(state: GameState, rng: random.Random) -> None:
     for s in list(state.storylines):
         if s.active and state.week >= s.next_week:
-            ADVANCERS[s.kind](state, s, rng)
+            _run(ADVANCERS[s.kind], state, state.companies[s.ticker], s.kind, s, rng)
     state.storylines = [s for s in state.storylines if s.active or s.started_week > state.week - 30]

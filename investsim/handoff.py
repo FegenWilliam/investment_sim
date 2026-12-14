@@ -280,6 +280,30 @@ END
 - Mildly counter-cyclical and barely follows the market, so a SMALL position can
   diversify. The AI funds cap it at a few percent of their money.
 
+## BLUE - Blue Energy Industries: the split company (read this)
+- Two businesses in one stock. Bulk mana (sold to guilds, cities and the Council)
+  behaves like an energy company: follows the economy and oil. Household mana (sold
+  straight to homes) is defensive: households keep buying in a recession.
+- At the start household is 40% of profit and bulk 60%. The split moves with the
+  news and is shown at every set of results (companies.md). If household demand
+  keeps winning, household can become the bigger half (in maybe 1 game in 6); then
+  the stock swings less, shrugs off recessions and is valued more like a defensive.
+- So the same news moves it differently over time: read which half a headline hits.
+  Guilds, cities, rifts, contracts, strikes and permits = bulk. Households, homes,
+  shoppers, families and its home products = household. Some news hits both (a
+  containment breach: repair bill and lost bulk output, plus scared households).
+- Household news comes in two kinds. Crazes and scares (a celebrity fad, pets
+  turning blue) are big but mostly temporary, and the market tends to get carried
+  away. Lasting shifts ("for good", "permanent": new rules, a rival leaving, a
+  price cap) are smaller and stick, and the market tends to be slow to price them.
+  Tendencies, not rules: some crazes stick.
+- Household Mana Sales come out every 4 weeks (calendar): household sales vs a year
+  ago. Like the business survey, they show the household side before results do;
+  rumors can leak them and insiders know them.
+- Its scandals are mostly embarrassing rather than serious: small fines and bills.
+- A bit more volatile than ENRG (about 26% a year vs 24%). Analysts cover it,
+  medium liquidity, dividend about 2.5%.
+
 ## Management styles (public reputations)
 {styles}
 
@@ -504,6 +528,11 @@ def write_companies(ui, a: Account, root: str = ROOT) -> None:
         out.append("CEO %s (since w%d, %s) | cash %s debt %s | dividend $%.2f/q | short interest %.1f%%" % (
             i["ceo"], i["ceo_since"], i["style"], _m(i["cash"]), _m(i["debt"]), i["dividend_q"],
             i["short_interest"] * 100))
+        if i["household_share"] is not None:
+            sales = v.mana_sales(t)[-6:]
+            out.append("Split: household %.0f%% / bulk %.0f%% of profit at last results | Household Mana Sales "
+                       "y/y: %s" % (i["household_share"] * 100, (1 - i["household_share"]) * 100,
+                                    " ".join("w%d %s%%" % (w, _p(x, 1)) for w, x in sales) or "-"))
         es = v.earnings(t)[-4:]
         if es:
             out.append("Results: " + "; ".join("w%d EPS %.2f vs %.2f (%s%%) %s" % (
