@@ -21,7 +21,7 @@ import re
 from contextlib import redirect_stdout
 from typing import List, Optional, Tuple
 
-from . import accounts, data
+from . import accounts, data, news
 from .models import Account, GameState
 from .ui import HELP, money, parse_number
 
@@ -218,7 +218,9 @@ END
 - index buy|sell dollars|all. tbills buy|sell dollars|all. `pass` = no trades.
 - `memo ...` lines REPLACE memo.md (your notes to yourself across weeks; keep it short).
   No memo lines = memo.md unchanged.
-- `note ...` lines are shown to the other players. `#` starts a comment.
+- `note ...` lines are shown to the other players (Table talk in their turn.md). The
+  Catalyst Event Fund reads them too: talk a ticker up or down and it may follow for a
+  few weeks, more readily if you are beating the index. `#` starts a comment.
 
 ## Rules
 - Timing: orders fill right away, one line at a time, at current prices (the prices
@@ -235,7 +237,10 @@ END
   `tbills buy all` buys with all positive cash. They pay the policy rate, added
   weekly; cash pays 0. Sell them any time at face value, no cost.
 - Shorting adds the sale proceeds to your cash. Shorts pay the company's dividends
-  and a borrow fee (borrow% column in turn.md, a year, charged weekly).
+  and a borrow fee (borrow% column in turn.md, a year, charged weekly). The fee
+  follows short interest (companies.md): it rises when a stock has been falling, is
+  under a short-seller attack, or is being shorted by players and funds in this game,
+  and falls back as that fades. A crowded short gets expensive.
 - Margin call: if equity falls under 25% of exposure at week end, every position is
   cut by the same fraction until equity is 35% of exposure, and T-bills are sold to
   repay the margin loan. Equity at zero or below: everything is closed, you are
@@ -257,9 +262,14 @@ END
 
 ## News outlets (rumor sources; their public track records are in turn.md)
 {outlets}
+A rumor about a dated event (results, a trial readout, a verdict) is judged on that
+date. Any other rumor that has not come true within 20 weeks counts as wrong. Each
+rumor shows the week it will be judged by.
 
-## Analyst firms (graded: Buy right if stock beats market over 13 weeks, Sell if lags, Hold if close)
+## Analyst firms (graded: Buy right if stock beats market over 13 weeks, Sell if lags, Hold if within 5%)
 {firms}
+Ratings follow each firm's target: Buy = target over 5% above the price, Sell = over 5%
+below, Hold = in between. Firms revisit a rating soon after the price moves through it.
 
 Insider filings: pre-planned sales are routine; discretionary trades by executives can be telling.
 """
@@ -314,7 +324,9 @@ def _news_lines(v, since: int) -> List[str]:
         when = "w%d " % n.week if multi else ""
         if n.kind == "rumor":
             c, tot, _ = v.outlet_record(n.source)
-            out.append("- %sRUMOR %s (%d/%d right): %s" % (when, n.source, c, tot, n.headline))
+            r = v.rumor(n.ref)
+            by = " [judged by w%d]" % r["deadline"] if r and not r["resolved"] else ""
+            out.append("- %sRUMOR %s (%d/%d right): %s%s" % (when, n.source, c, tot, n.headline, by))
         else:
             out.append("- %s%s" % (when, n.headline))
     return out or ["- (no news)"]
@@ -388,8 +400,22 @@ def write_turn(ui, a: Account, root: str = ROOT) -> None:
             i["borrow_fee"] * 100, _m(i["market_cap"])))
 
     out.append("\n## New since your last turn (%s)" % (
-        "week %d" % st.week if since + 1 >= st.week else "weeks %d-%d" % (since + 1, st.week)))
+        "week %d" % st.week if since + 1 >= st.week else "weeks %d to %d" % (since + 1, st.week)))
     out.extend(_news_lines(v, since))
+
+    # Notes since the last briefing; tracked by id because players take turns
+    # within a week, so a note can arrive after this player's briefing that week.
+    if a.memory.get("briefed_week") == st.week:
+        seen = a.memory.get("chatter_seen_before", 0)
+    else:
+        seen = a.memory.get("chatter_seen", 0)
+    new_talk = v.chatter(-10 ** 6, seen)
+    talk = ["%s%s: \"%s\"" % ("w%d " % w if w != st.week else "", who, text)
+            for w, who, text, _ in new_talk if who != a.name]
+    a.memory["chatter_seen_before"] = seen
+    a.memory["chatter_seen"] = max([seen] + [i for *_, i in new_talk])
+    if talk:
+        out.append("\n## Table talk (other players' notes)\n" + "\n".join("- " + x for x in talk))
 
     cal = ["w%d %s%s" % (w, t + " " if t else "", what) for w, t, what in v.calendar(8) if w >= st.week]
     out.append("\n## Calendar (next 8 weeks; other events can happen anytime)\n" + " | ".join(cal))
@@ -447,8 +473,9 @@ def write_companies(ui, a: Account, root: str = ROOT) -> None:
     for t in v.tickers:
         i = v.company(t)
         out.append("\n## %s %s" % (t, i["name"]))
-        out.append("CEO %s (since w%d, %s) | cash %s debt %s | dividend $%.2f/q" % (
-            i["ceo"], i["ceo_since"], i["style"], _m(i["cash"]), _m(i["debt"]), i["dividend_q"]))
+        out.append("CEO %s (since w%d, %s) | cash %s debt %s | dividend $%.2f/q | short interest %.1f%%" % (
+            i["ceo"], i["ceo_since"], i["style"], _m(i["cash"]), _m(i["debt"]), i["dividend_q"],
+            i["short_interest"] * 100))
         es = v.earnings(t)[-4:]
         if es:
             out.append("Results: " + "; ".join("w%d EPS %.2f vs %.2f (%s%%) %s" % (
@@ -466,8 +493,8 @@ def write_companies(ui, a: Account, root: str = ROOT) -> None:
                 " (planned)" if x.planned else "") for x in ins[-5:]))
         rum = v.rumors(t)
         if rum:
-            out.append("Open rumors: " + "; ".join("w%d %s: %s" % (r["week"], r["outlet"], r["headline"])
-                                                   for r in rum[-4:]))
+            out.append("Open rumors: " + "; ".join("w%d %s: %s [judged by w%d]" % (
+                r["week"], r["outlet"], r["headline"], r["deadline"]) for r in rum[-4:]))
     _write(os.path.join(folder(a.name, root), "companies.md"), "\n".join(out) + "\n")
 
 
@@ -508,6 +535,8 @@ def try_orders(st: GameState, a: Account, root: str = ROOT) -> Tuple[str, List[s
     body = "\n".join("- " + x for x in lines)
     report = "# Results of your week %d orders\n%s\n%s\n" % (st.week, body, summary)
     _write(os.path.join(d, "results.md"), report)
+    for note in notes:
+        news.add_chatter(st, a.name, note)
     memo = [ln.strip()[5:].strip() for ln in text.splitlines() if ln.strip().lower().startswith("memo ")]
     if memo:
         _write(os.path.join(d, "memo.md"), "\n".join(memo) + "\n")

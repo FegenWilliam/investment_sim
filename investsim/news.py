@@ -160,27 +160,47 @@ def _make_rumor_headline(state: GameState, outlet: str, c: Company, kind: str, d
     return rng.choice(PREFIX[style]) + text
 
 
+RUMOR_HORIZON = 20     # weeks a rumor has to come true, unless its story has a public date
+
+
+def _story_deadline(s) -> Optional[int]:
+    """The public date a story resolves, if there is one (rumors are judged then)."""
+    if s.date_public:
+        return s.next_week + 1
+    if "verdict_week" in s.params:
+        return s.params["verdict_week"] + 1
+    return None
+
+
 def collect_facts(state: GameState) -> List[Dict]:
-    """HIDDEN facts that can leak this week."""
+    """HIDDEN facts that can leak this week. ``deadline`` is public: either the
+    story's announced date or None (then the standard horizon applies)."""
     from .corporate import projected_surprise   # avoid import cycle
     facts = []
     for s in state.storylines:
         if s.active and s.fact:
             facts.append({"key": s.fact, "ticker": s.ticker, "dir": s.fact_direction,
                           "kind": s.params.get("rumor_kind", s.kind), "thing": s.params.get("thing", ""),
-                          "weight": 1.0})
+                          "weight": 1.0, "deadline": _story_deadline(s)})
     for p in state.planned:
         if p.fact:
             facts.append({"key": p.fact, "ticker": p.ticker, "dir": p.fact_direction, "kind": p.kind,
-                          "thing": p.params.get("thing", ""), "weight": 0.8})
+                          "thing": p.params.get("thing", ""), "weight": 0.8,
+                          "deadline": state.companies[p.ticker].next_earnings_week + 1 if p.kind == "dividend" else None})
     for c in state.companies.values():
         weeks_to = c.next_earnings_week - state.week
         if 1 <= weeks_to <= 5:
             surprise = projected_surprise(state, c)
             if abs(surprise) > 0.02:
                 facts.append({"key": earnings_fact(c), "ticker": c.ticker, "dir": 1 if surprise > 0 else -1,
-                              "kind": "earnings", "thing": "", "weight": min(1.5, abs(surprise) * 25)})
+                              "kind": "earnings", "thing": "", "weight": min(1.5, abs(surprise) * 25),
+                              "deadline": c.next_earnings_week + 1})
     return facts
+
+
+def _has_open(state: GameState, outlet: str, ticker: str, kind: str) -> bool:
+    return any(r.outlet == outlet and r.ticker == ticker and r.kind == kind and not r.resolved
+               for r in state.rumors)
 
 
 def earnings_fact(c: Company) -> str:
@@ -197,24 +217,31 @@ def generate_rumors(state: GameState, rng: random.Random) -> None:
                 break
             if rng.random() >= cfg["leak_rate"] * f["weight"]:
                 continue
-            if any(r.fact == f["key"] and r.outlet == outlet and not r.resolved for r in state.rumors):
-                continue    # outlets don't repeat themselves
+            if _has_open(state, outlet, f["ticker"], f["kind"]):
+                continue    # outlets don't repeat a story they already ran
             direction = f["dir"] if rng.random() < cfg["accuracy"] else -f["dir"]
             c = state.companies[f["ticker"]]
             thing = f["thing"] or _thing_for(c, f["kind"], rng)
-            _publish_rumor(state, outlet, c, f["key"], f["kind"], direction, thing, state.week + 26, rng)
+            _publish_rumor(state, outlet, c, f["key"], f["kind"], direction, thing,
+                           f["deadline"] or state.week + RUMOR_HORIZON, rng)
             made += 1
-        # Made-up stories
+        # Made-up stories. Deadlines follow the same public rules as real ones, so
+        # a deadline never gives a fabrication away.
         if made < 3 and rng.random() < cfg["fabrication"]:
             c = rng.choice(list(state.companies.values()))
             kind = rng.choice(FABRICATION_KINDS.get(c.sector, DEFAULT_FABRICATIONS))
+            if _has_open(state, outlet, c.ticker, kind):
+                continue
             direction = rng.choice([1, -1])
-            if kind == "earnings":
+            real = next((f for f in facts if f["ticker"] == c.ticker and f["kind"] == kind), None)
+            if real:                     # a guess about a story that really is pending
+                key, deadline = real["key"], real["deadline"] or state.week + RUMOR_HORIZON
+            elif kind == "earnings":
                 key = earnings_fact(c)   # judged against the real next report
                 deadline = c.next_earnings_week + 1
             else:
                 key = ""
-                deadline = state.week + rng.randint(8, 14)
+                deadline = state.week + RUMOR_HORIZON
             _publish_rumor(state, outlet, c, key, kind, direction, _thing_for(c, kind, rng), deadline, rng)
 
 
@@ -222,7 +249,7 @@ def _publish_rumor(state, outlet, c, key, kind, direction, thing, deadline, rng)
     rid = state.new_id()
     headline = _make_rumor_headline(state, outlet, c, kind, direction, thing, rng)
     state.rumors.append(Rumor(id=rid, week=state.week, outlet=outlet, ticker=c.ticker, fact=key,
-                              direction=direction, headline=headline, deadline=deadline))
+                              direction=direction, headline=headline, deadline=deadline, kind=kind))
     post(state, "rumor", c.ticker, headline, outlet, tone=direction, ref=rid)
     # The market half-believes it, in proportion to the outlet's track record
     credibility = outlet_precision(state, outlet)
@@ -244,18 +271,23 @@ def resolve_fact(state: GameState, key: str, actual_direction: int) -> None:
 
 
 def expire_rumors(state: GameState) -> None:
-    """Rumors whose story never happened are judged false."""
-    active_facts = {s.fact for s in state.storylines if s.active and s.fact}
-    active_facts |= {p.fact for p in state.planned if p.fact}
+    """A rumor that has not come true by its (public) deadline is judged false,
+    whether the outlet made it up or the story is just slow."""
     for r in state.rumors:
         if r.resolved or state.week <= r.deadline:
-            continue
-        if r.fact and r.fact in active_facts:
             continue
         r.resolved = True
         r.correct = False
         stats = state.outlet_stats.setdefault(r.outlet, [0, 0])
         stats[1] += 1
+
+
+def add_chatter(state: GameState, name: str, text: str) -> None:
+    """A player's note to the table (public; the event fund listens)."""
+    text = " ".join(text.split())[:200]
+    if text:
+        state.chatter.append([state.week, name, text, state.new_id()])
+        state.chatter = state.chatter[-40:]
 
 
 def prune(state: GameState, keep_weeks: int = 60) -> None:
