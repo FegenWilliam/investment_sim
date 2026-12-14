@@ -221,11 +221,31 @@ END
 - `note ...` lines are shown to the other players. `#` starts a comment.
 
 ## Rules
-- Buying beyond cash borrows on margin at policy rate + 2.5%. Exposure max 2x net
-  worth. Equity under 25% of exposure: force-sold at week end. Zero: bankrupt.
-- Trades pay bid/ask spread + price impact rising with size (worse in Low liquidity).
-- Shorts pay dividends and the borrow fee. T-bills pay the policy rate; cash pays 0.
-- Index fund holds every company by size, 0.05% to trade.
+- Timing: orders fill right away, one line at a time, at current prices (the prices
+  in turn.md). Then the AI funds trade, then the week's news, earnings and price moves
+  happen, then interest, fees and dividends are booked and margin is checked.
+- If a line fails when it is carried out (e.g. not enough buying power, nothing to
+  sell), only that line fails; the other lines still go through (see results.md).
+- Exposure = longs + shorts + index fund. Cash and T-bills are not exposure.
+  Exposure max 2x net worth; buying power = 2x net worth - exposure (`max` uses it).
+- Buying stocks or the index beyond your cash borrows on margin (cash goes negative)
+  at policy rate + 2.5% a year, charged weekly. `index buy all` uses ALL buying
+  power, so it borrows; buy a dollar amount to stay unlevered.
+- T-bills must be paid in full with cash you have: no margin, no leverage.
+  `tbills buy all` buys with all positive cash. They pay the policy rate, added
+  weekly; cash pays 0. Sell them any time at face value, no cost.
+- Shorting adds the sale proceeds to your cash. Shorts pay the company's dividends
+  and a borrow fee (borrow% column in turn.md, a year, charged weekly).
+- Margin call: if equity falls under 25% of exposure at week end, every position is
+  cut by the same fraction until equity is 35% of exposure, and T-bills are sold to
+  repay the margin loan. Equity at zero or below: everything is closed, you are
+  bankrupt and sit out the rest of the game.
+- Trades pay bid/ask spread + price impact rising with size (worse in Low liquidity),
+  and your trade nudges the price (the nudge fades over the following weeks).
+  `sell`/`cover` with a dollar amount means that many dollars of shares at the
+  current price; costs come out of it.
+- Index fund holds every company by size, 0.05% fee to buy and to sell. No ticker,
+  no shorting.
 
 {help}
 

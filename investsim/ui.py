@@ -663,7 +663,8 @@ HOW THE MARKET WORKS
 MONEY RULES
 - Buy more than your cash and you borrow on margin (interest = rate + 2.5%).
 - Total exposure is capped at 2x your net worth. Below 25% equity you get force-sold.
-- Shorting: you pay dividends and a borrowing fee. T-bills pay the interest rate.
+- Shorting: you pay dividends and a borrowing fee. T-bills pay the interest rate
+  and must be paid for with cash (no margin).
 
 COMMANDS: buy TICKER AMOUNT | sell TICKER all/AMOUNT/50% | short ... | cover ...
           info TICKER | portfolio | quit"""

@@ -42,6 +42,7 @@ an edge to be found — but no guaranteed one.
 ## Accounts
 
 - Buy, sell, short and cover any company; buy an index fund; park cash in T-bills.
+- T-bills pay the policy rate and must be paid for in full with cash: no margin.
 - Margin: you may borrow up to 2x your equity (interest = policy rate + 2.5%).
   Below 25% equity you are margin-called; at zero you are bankrupt.
 - Trades pay a bid/ask spread plus price impact that grows with size.
