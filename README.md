@@ -32,7 +32,9 @@ Prices move when the public learns something:
   business survey (PMI) that leads GDP, central bank meetings and oil shocks.
   Cyclical sectors react more.
 - **Rumors** from three news outlets that leak real stories with different
-  reliability. Their track records are public and graded as stories resolve.
+  reliability. Their track records are public. A rumor about a dated event is
+  judged on that date; any other rumor that hasn't come true within 20 weeks
+  counts as wrong. Every rumor shows the week it will be judged by.
 - **Analysts** from three firms of differing skill, also graded publicly, and
   **insider filings** (discretionary trades mean something; planned sales don't).
 
@@ -42,15 +44,22 @@ an edge to be found — but no guaranteed one.
 ## Accounts
 
 - Buy, sell, short and cover any company; buy an index fund; park cash in T-bills.
+- T-bills pay the policy rate and must be paid for in full with cash: no margin.
 - Margin: you may borrow up to 2x your equity (interest = policy rate + 2.5%).
   Below 25% equity you are margin-called; at zero you are bankrupt.
 - Trades pay a bid/ask spread plus price impact that grows with size.
+- Shorts pay a borrow fee that follows short interest: it climbs when a stock is
+  falling, under a short-seller attack, or shorted by players and funds in the game.
 
 ## AI funds
 
 Granite Value Partners (value), Velocity Capital (earnings momentum), Catalyst
 Event Fund (news and rumors) and Atlas Macro (business cycle) see only what you
 see. Check what they hold and why under *Rivals*.
+
+Type `note TEXT` on your turn to say something to the table. Catalyst listens:
+talk a stock up or down and it may follow for a few weeks, more readily if you
+are beating the index.
 
 ## Playing against a chatbot (Claude or another LLM)
 
@@ -106,6 +115,15 @@ python3 scripts/benchmark.py 30 104
 
 The benchmark plays games without a human and compares each AI fund (and a
 random trader) with holding the index.
+
+```bash
+python3 scripts/diagnose.py 20 104
+```
+
+The diagnostic measures what a player would notice: how well earnings-week moves
+match the surprise, index volatility, whether rate expectations contradict the
+last decision, analyst ratings against their targets, repeated rumors, and
+columns that should change (52w, epsYoY, borrow fee).
 
 The old game, including the fantasy investments that will come back later, is in
 `archive/` — see `archive/README.md`.

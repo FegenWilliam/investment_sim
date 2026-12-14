@@ -23,7 +23,7 @@ import random
 from typing import Optional
 
 from . import data
-from .market import clamp, fair_value, reprice, true_value, update_price
+from .market import borrow_fee_for, clamp, fair_value, reprice, true_value, update_price
 from .models import Company, GameState, Management, Storyline
 from .news import post, resolve_fact
 
@@ -39,6 +39,11 @@ def money(x: float) -> str:
 
 def market_cap(c: Company) -> float:
     return c.price * c.shares
+
+
+def stake(c: Company, x: float) -> str:
+    """A dollar amount with its size next to the company: '$741M (0.4% of its value)'."""
+    return "%s (%.1f%% of its value)" % (money(x), abs(x) / market_cap(c) * 100)
 
 
 def kick(c: Company, state: GameState, amount: float) -> None:
@@ -120,7 +125,7 @@ def start_lawsuit(state: GameState, c: Company, rng: random.Random) -> Storyline
     thing = rng.choice(c.products) if c.products else "its business"
     weeks = rng.randint(8, 20)
     text = LAWSUIT_TYPES[kind][1].format(rival=rng.choice(c.rivals or ["a rival"]), co=c.name,
-                                         amt=money(claim), thing=thing)
+                                         amt=stake(c, claim), thing=thing)
     s = _story(state, "lawsuit", c, state.week + weeks // 2, False,
                "%s lawsuit (%s claim), verdict due week %d" % (kind.capitalize(), money(claim), state.week + weeks),
                claim=claim, outcome=outcome, verdict_week=state.week + weeks, thing=kind)
@@ -153,14 +158,14 @@ def advance_lawsuit(state: GameState, s: Storyline, rng: random.Random) -> None:
     if outcome == "lose":
         reprice(c, state.macro, lambda: pay(c, claim), immediate=1.0)
         kick(c, state, -0.01)
-        post(state, "event", c.ticker, "%s loses %s case, ordered to pay %s" % (c.name, s.params["thing"], money(claim)),
+        post(state, "event", c.ticker, "%s loses %s case, ordered to pay %s" % (c.name, s.params["thing"], stake(c, claim)),
              "Court filings", -1, s.id)
     elif outcome == "settle":
         cost = claim * 0.35
         reprice(c, state.macro, lambda: pay(c, cost), immediate=1.0)
         kick(c, state, (claim / market_cap(c)) * 0.35)
         post(state, "event", c.ticker, "%s settles %s case for %s, well below the %s claimed"
-             % (c.name, s.params["thing"], money(cost), money(claim)), COMPANY_SOURCE, 1, s.id)
+             % (c.name, s.params["thing"], stake(c, cost), money(claim)), COMPANY_SOURCE, 1, s.id)
     else:
         kick(c, state, (claim / market_cap(c)) * 0.7 + 0.01)
         post(state, "event", c.ticker, "%s wins %s case; %s claim dismissed" % (c.name, s.params["thing"], money(claim)),
@@ -254,11 +259,15 @@ def advance_clinical_trial(state: GameState, s: Storyline, rng: random.Random) -
     drug, size = s.params["drug"], s.params["size"]
     if s.stage == 0:
         if s.params["success"]:
+            seen = rng.uniform(0.7, 1.1)    # how well the market sizes the drug
+
             def good():
                 c.growth_boost += size
                 c.core_eps *= 1.02
-                c.perceived_growth += size * rng.uniform(0.7, 1.1)
-                c.perceived_core_eps *= 1.02
+                # The boost fades (a drug's sales peak and then patents expire), so
+                # the market prices it mostly as extra earnings, not lasting growth.
+                c.perceived_core_eps *= 1.02 * (1 + 1.2 * size * seen)
+                c.perceived_growth += 0.25 * size * seen
             reprice(c, state.macro, good, immediate=0.85)
             post(state, "event", c.ticker, "%s's %s hits its main goal in Phase III %s trial, cutting risk by %d%%"
                  % (c.name, drug, s.params["indication"], rng.randint(22, 48)), COMPANY_SOURCE, 1, s.id)
@@ -268,6 +277,7 @@ def advance_clinical_trial(state: GameState, s: Storyline, rng: random.Random) -
             s.label = "%s regulatory decision due week %d" % (drug, s.next_week)
             approve = rng.random() < 0.85
             s.params["approve"] = approve
+            s.params["seen"] = seen
             _set_fact(s, "approval", 1 if approve else -1, drug)
         else:
             def bad():
@@ -278,7 +288,7 @@ def advance_clinical_trial(state: GameState, s: Storyline, rng: random.Random) -
                 pay(c, market_cap(c) * 0.004)
             reprice(c, state.macro, bad, immediate=1.15)
             post(state, "event", c.ticker, "%s's %s fails Phase III %s trial; %s write-off"
-                 % (c.name, drug, s.params["indication"], money(market_cap(c) * 0.004)), COMPANY_SOURCE, -1, s.id)
+                 % (c.name, drug, s.params["indication"], stake(c, market_cap(c) * 0.004)), COMPANY_SOURCE, -1, s.id)
             _close(state, s)
         return
     if s.params["approve"]:
@@ -288,9 +298,12 @@ def advance_clinical_trial(state: GameState, s: Storyline, rng: random.Random) -
         reprice(c, state.macro, approved, immediate=0.9)
         post(state, "event", c.ticker, "Regulators approve %s's %s" % (c.name, drug), "Regulator", 1, s.id)
     else:
-        def rejected():
+        seen = s.params.get("seen", 0.9)
+
+        def rejected():                   # most of what the trial success added is undone
             c.growth_boost -= size * 0.8
-            c.perceived_growth -= size * 0.8
+            c.perceived_core_eps /= 1 + 0.8 * 1.2 * size * seen
+            c.perceived_growth -= 0.8 * 0.25 * size * seen
         reprice(c, state.macro, rejected, immediate=1.1)
         post(state, "event", c.ticker, "Regulators reject %s's %s, demand another trial" % (c.name, drug),
              "Regulator", -1, s.id)
@@ -366,7 +379,7 @@ def start_recall(state: GameState, c: Company, rng: random.Random) -> Storyline:
                severity=severity, expands=expands, units=units, n=n)
     _set_fact(s, "recall", -1 if expands else 1)
     post(state, "event", c.ticker, "%s recalls %s %s over %s; %s charge" % (c.name, "{:,}".format(n), units,
-                                                                         rng.choice(reasons), money(cost)),
+                                                                         rng.choice(reasons), stake(c, cost)),
          COMPANY_SOURCE, -1, s.id)
     reprice(c, state.macro, lambda: pay(c, cost), immediate=1.0)
     kick(c, state, -0.02 - 0.02 * severity)    # the over-reaction
@@ -386,7 +399,7 @@ def advance_recall(state: GameState, s: Storyline, rng: random.Random) -> None:
         reprice(c, state.macro, worse, immediate=1.0)
         kick(c, state, -0.02)
         post(state, "event", c.ticker, "%s widens recall to %s %s; extra %s charge"
-             % (c.name, "{:,}".format(int(s.params["n"] * (2 + 3 * sev))), s.params["units"], money(cost)),
+             % (c.name, "{:,}".format(int(s.params["n"] * (2 + 3 * sev))), s.params["units"], stake(c, cost)),
              COMPANY_SOURCE, -1, s.id)
     else:
         kick(c, state, 0.02)
@@ -545,7 +558,7 @@ def start_cyber_breach(state: GameState, c: Company, rng: random.Random) -> Stor
                "Regulators reviewing data breach", fined=fined, n=n)
     _set_fact(s, "breach_fine", -1 if fined else 1)
     post(state, "event", c.ticker, "%s discloses hack exposing data of %d million customers; %s cost"
-         % (c.name, n, money(cost)), COMPANY_SOURCE, -1, s.id)
+         % (c.name, n, stake(c, cost)), COMPANY_SOURCE, -1, s.id)
     reprice(c, state.macro, lambda: pay(c, cost), immediate=1.0)
     kick(c, state, -0.03)
     return s
@@ -594,8 +607,8 @@ def advance_discovery(state: GameState, s: Storyline, rng: random.Random) -> Non
     else:
         cost = market_cap(c) * 0.004
         reprice(c, state.macro, lambda: pay(c, cost), immediate=1.0)
-        kick(c, state, -0.015)
-        post(state, "event", c.ticker, "%s's %s well comes up dry; %s written off" % (c.name, s.params["field"], money(cost)),
+        kick(c, state, -0.025)        # the hope of a find that was in the price is gone
+        post(state, "event", c.ticker, "%s's %s well comes up dry; %s written off" % (c.name, s.params["field"], stake(c, cost)),
              COMPANY_SOURCE, -1, s.id)
     _close(state, s)
 
@@ -611,13 +624,13 @@ def start_short_report(state: GameState, c: Company, rng: random.Random) -> Stor
     post(state, "event", c.ticker, "%s publishes short report accusing %s of inflating profits; %s 'strongly rejects' claims"
          % (data.SHORT_SELLER, c.name, c.name), data.SHORT_SELLER, -1, s.id)
     kick(c, state, -0.07)
-    c.borrow_fee = 0.05
+    c.short_interest += 0.10          # hedge funds pile in behind the report
+    c.borrow_fee = borrow_fee_for(c.short_interest)
     return s
 
 
 def advance_short_report(state: GameState, s: Storyline, rng: random.Random) -> None:
     c = state.companies[s.ticker]
-    c.borrow_fee = 0.005
     if s.params["guilty"]:
         inflation = c.accounting_inflation
 

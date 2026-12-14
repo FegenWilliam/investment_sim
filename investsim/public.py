@@ -7,7 +7,7 @@ outlet accuracy settings, the economic regime, hidden storyline outcomes...).
 import math
 from typing import Dict, List, Optional, Tuple
 
-from . import analysts, data
+from . import accounts, analysts, data
 from .models import GameState, NewsItem, Rumor, Storyline
 from .news import outlet_precision
 
@@ -65,7 +65,7 @@ class PublicView:
                 "market_cap": c.price * c.shares, "cash": c.cash, "debt": c.debt,
                 "ceo": c.management.ceo, "style": c.management.style,
                 "ceo_since": c.management.since_week, "next_earnings": c.next_earnings_week,
-                "dividend_q": c.dividend_q, "borrow_fee": c.borrow_fee,
+                "dividend_q": c.dividend_q, "borrow_fee": c.borrow_fee, "short_interest": c.short_interest,
                 "cycle_score": data.SECTORS[c.sector]["cycle_score"],
                 "cyclicality": data.SECTORS[c.sector]["cyclicality"], "sector_blurb": data.SECTORS[c.sector]["blurb"]}
 
@@ -140,14 +140,37 @@ class PublicView:
                 continue
             if open_only and r.resolved:
                 continue
-            out.append({"id": r.id, "week": r.week, "outlet": r.outlet, "ticker": r.ticker, "direction": r.direction,
-                        "headline": r.headline, "resolved": r.resolved, "correct": r.correct,
-                        "precision": outlet_precision(self._st, r.outlet)})
+            out.append(self._rumor(r))
         return out
+
+    def _rumor(self, r: Rumor) -> Dict:
+        return {"id": r.id, "week": r.week, "outlet": r.outlet, "ticker": r.ticker, "direction": r.direction,
+                "headline": r.headline, "resolved": r.resolved, "correct": r.correct, "deadline": r.deadline,
+                "precision": outlet_precision(self._st, r.outlet)}
+
+    def rumor(self, rumor_id: int) -> Optional[Dict]:
+        """The rumor a news item refers to (news items carry its id in ``ref``)."""
+        for r in self._st.rumors:
+            if r.id == rumor_id:
+                return self._rumor(r)
+        return None
 
     def outlet_record(self, outlet: str) -> Tuple[int, int, float]:
         correct, total = self._st.outlet_stats.get(outlet, [0, 0])
         return correct, total, outlet_precision(self._st, outlet)
+
+    def player_return(self, name: str) -> float:
+        """A player's or fund's return since the start (the standings are public)."""
+        a = self._st.account(name)
+        return accounts.equity(self._st, a) / a.starting_cash - 1.0 if a else 0.0
+
+    def market_return(self) -> float:
+        return self._st.index_level / self._st.start_index - 1.0
+
+    def chatter(self, since_week: int, after_id: int = 0) -> List[Tuple[int, str, str, int]]:
+        """Players' notes to the table written after ``since_week`` (and after note
+        ``after_id``): (week, name, text, id), oldest first."""
+        return [(w, n, t, i) for w, n, t, i in self._st.chatter if w > since_week and i > after_id]
 
     def insider_trades(self, t: str, weeks: int = 13):
         return [x for x in self._st.insider_trades if x.ticker == t and x.week > self.week - weeks]

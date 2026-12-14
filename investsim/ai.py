@@ -84,6 +84,34 @@ def rumor_score(v: PublicView, t: str, max_age: int = 10) -> float:
     return s
 
 
+BULL_WORDS = ("buy", "buying", "long", "bull", "bullish", "cheap", "undervalued", "beat", "beats", "rally",
+              "upside", "adding", "strong", "love", "moon", "bargain", "accumulate", "loading")
+BEAR_WORDS = ("sell", "selling", "short", "shorting", "bear", "bearish", "expensive", "overvalued", "miss",
+              "crash", "dump", "avoid", "weak", "fraud", "trouble", "doomed", "bubble", "downside", "exit")
+
+
+def chatter_views(v: PublicView, a: Account, since_week: int) -> Dict[str, List]:
+    """What other players' notes seem to say about each ticker: ticker -> [score, who].
+    A note counts for more when its writer has been beating the index."""
+    names = {t: v.company(t)["name"].lower() for t in v.tickers}
+    idx = v.market_return()
+    out = {}
+    for week, who, text, _ in v.chatter(since_week):
+        if who == a.name:
+            continue
+        words = [w.strip(".,!?;:()'\"").lower() for w in text.split()]
+        tone = sum(w in BULL_WORDS for w in words) - sum(w in BEAR_WORDS for w in words)
+        if tone == 0:
+            continue
+        lower = text.lower()
+        mentioned = [t for t in v.tickers if t.lower() in words or names[t] in lower]
+        trust = clamp(1.0 + 4.0 * (v.player_return(who) - idx), 0.3, 2.0)
+        for t in mentioned:
+            cur = out.setdefault(t, [0.0, who])
+            cur[0] += clamp(tone, -2, 2) * trust
+    return out
+
+
 def best_analyst_view(v: PublicView, t: str) -> float:
     """Price-target upside weighted by each firm's track record (above coin-flip only)."""
     num = den = 0.0
@@ -188,6 +216,10 @@ def event_targets(v: PublicView, a: Account):
         rs = rumor_score(v, t)
         if abs(rs) >= 0.5:
             add(t, clamp(0.08 * rs, -0.2, 0.2), 5, "credible rumors (score %+.1f)" % rs)
+    # Table talk: the fund half-trusts other players, more so the ones who are winning
+    for t, (score, who) in chatter_views(v, a, week - 1).items():
+        if abs(score) >= 1.0:
+            add(t, clamp(0.03 * score, -0.08, 0.08), 3, "%s is talking it %s" % (who, "up" if score > 0 else "down"))
 
     weights = {}
     reasons = {}
@@ -203,18 +235,20 @@ def event_targets(v: PublicView, a: Account):
 
 
 def macro_targets(v: PublicView, a: Account):
-    """Reads the business survey (it leads GDP), rates and oil. Stocks tend to bottom
-    while the economy is still weak and rally once surveys turn up, so the fund
-    buys improving surveys and gets defensive when strong readings start to fade."""
+    """Reads the business survey (it leads GDP), rates and oil. Stocks rally once
+    surveys turn up and lag once they fade, so the fund adds market exposure (on
+    margin) while the survey improves and cuts it when the survey weakens."""
     m = v.macro()
     hist = [x for _, x in m["pmi_history"]] or [50.0]
     pmi = hist[-1]
     change = hist[-1] - hist[-3] if len(hist) >= 3 else 0.0
     level = "high" if pmi > 52 else ("low" if pmi < 48 else "middling")
     rising = change > 0
+    # The market prices a survey turn only gradually, so the fund leans into the
+    # direction of the survey and keeps sector bets small.
     index_w, tilt = {
-        ("low", True): (1.3, 0.9), ("middling", True): (1.2, 0.6), ("high", True): (0.9, 0.1),
-        ("low", False): (0.9, 0.0), ("middling", False): (0.6, -0.5), ("high", False): (0.7, -0.4),
+        ("low", True): (1.6, 0.4), ("middling", True): (1.5, 0.3), ("high", True): (1.3, 0.1),
+        ("low", False): (0.8, 0.0), ("middling", False): (0.6, -0.2), ("high", False): (1.0, -0.2),
     }[(level, rising)]
     phase = "%s and %s" % (level, "improving" if rising else "fading")
     hikes = m["cb_expectation"] - m["policy_rate"]

@@ -25,10 +25,10 @@ NORMAL_OIL = 80.0
 
 REGIMES = {
     #               GDP target, inflation target, weekly market shock, oil anchor
-    "expansion": {"gdp": 0.030, "infl": 0.028, "shock": 0.010, "oil": 82.0},
-    "slowdown": {"gdp": 0.010, "infl": 0.032, "shock": 0.015, "oil": 78.0},
-    "recession": {"gdp": -0.025, "infl": 0.017, "shock": 0.022, "oil": 62.0},
-    "recovery": {"gdp": 0.025, "infl": 0.020, "shock": 0.016, "oil": 75.0},
+    "expansion": {"gdp": 0.030, "infl": 0.028, "shock": 0.009, "oil": 82.0},
+    "slowdown": {"gdp": 0.010, "infl": 0.032, "shock": 0.012, "oil": 78.0},
+    "recession": {"gdp": -0.025, "infl": 0.017, "shock": 0.016, "oil": 62.0},
+    "recovery": {"gdp": 0.025, "infl": 0.020, "shock": 0.013, "oil": 75.0},
 }
 REGIME_EXIT = {  # weekly chance of moving to the next regime
     "expansion": [("slowdown", 1 / 45)],
@@ -46,19 +46,31 @@ def clamp(x: float, lo: float, hi: float) -> float:
 # ---------------------------------------------------------------------------
 # Valuation
 # ---------------------------------------------------------------------------
-def macro_multiplier(c: Company, macro: Macro) -> float:
+def macro_multiplier(c: Company, macro: Macro, oil: float = 0.0) -> float:
     """Earnings boost/drag from oil and interest rates (both public)."""
-    oil_effect = (macro.oil / NORMAL_OIL) ** c.oil_beta
+    oil_effect = ((oil or macro.oil) / NORMAL_OIL) ** c.oil_beta
     rate_effect = 1.0 + c.rate_beta * (macro.policy_rate - 3.0)
     return oil_effect * max(0.3, rate_effect)
+
+
+OIL_PERSISTENCE = 0.4    # share of today's oil price investors expect to last
+
+
+def valuation_oil(macro: Macro) -> float:
+    """Oil prices drift back to normal, so a stock is valued on a blend of today's
+    price and the normal one: a 20% oil spike is worth far less than 20% more
+    oil profits forever."""
+    return math.exp(OIL_PERSISTENCE * math.log(macro.oil) + (1 - OIL_PERSISTENCE) * math.log(NORMAL_OIL))
 
 
 def discount_rate(c: Company, macro: Macro) -> float:
     ev = max(1.0, c.price * c.shares + c.debt)
     leverage_risk = 0.02 * c.debt / ev
     # Stocks are long-lived, so they discount at a long-term rate that only
-    # partly follows the central bank's short-term rate.
-    long_rate = 0.03 + 0.35 * (macro.policy_rate - 3.0) / 100.0
+    # partly follows the central bank's short-term rate. Markets look ahead: they
+    # price the rate expected after the next meeting, so a decision that was
+    # expected moves nothing and the news is in what changes the expectation.
+    long_rate = 0.03 + 0.35 * (macro.cb_expectation - 3.0) / 100.0
     return long_rate + macro.risk_premium + c.risk + leverage_risk
 
 
@@ -78,7 +90,7 @@ def interest_rate_on_debt(macro: Macro) -> float:
 
 
 def _value(c: Company, macro: Macro, eps: float, growth: float, gdp: float) -> float:
-    eps *= macro_multiplier(c, macro)
+    eps *= macro_multiplier(c, macro, valuation_oil(macro))
     g_short = clamp(growth + cyclical_growth(c, gdp), -0.6, 0.6)
     r = discount_rate(c, macro)
     g_long = clamp(0.35 * growth + 0.015, -0.02, r - 0.035)
@@ -193,6 +205,12 @@ def step_company(state: GameState, c: Company, m_shock: float, s_shock: float, r
     c.sentiment = (c.sentiment * (1.0 - SENTIMENT_DECAY) + c.market_beta * m_shock + s_shock
                    + rng.gauss(0, c.idio_vol))
     c.sentiment = clamp(c.sentiment, -1.2, 1.2)
+
+
+def borrow_fee_for(short_interest: float) -> float:
+    """Annual fee to borrow shares: cheap while few are short, then it climbs as
+    lenders run out of shares (0.5% at 2-3% short, ~5% at 12%, ~10% at 22%)."""
+    return clamp(0.004 + 0.5 * max(0.0, short_interest - 0.025), 0.004, 0.30)
 
 
 def update_index(state: GameState, old_prices: Dict[str, float], dividends: Dict[str, float]) -> None:

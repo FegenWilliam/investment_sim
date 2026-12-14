@@ -6,7 +6,7 @@ from typing import Dict, List, Optional
 from . import accounts, analysts, corporate, data, events, market, news
 from .models import Account, Company, GameState, Macro
 
-WARMUP_WEEKS = 40        # market history simulated before the players arrive
+WARMUP_WEEKS = 70        # market history before the players arrive: enough for 52-week returns and year-on-year EPS
 STARTING_CASH = 100000.0
 
 
@@ -98,6 +98,7 @@ class Game:
         news.generate_rumors(st, rng)
         news.expire_rumors(st)
         market.update_index(st, old_prices, dividends)
+        update_short_interest(st)
         st.index_history = st.index_history[-160:]
 
         margin_notes = []
@@ -116,6 +117,27 @@ class Game:
                 "dividends": dividend_notes}
 
 
+def update_short_interest(st: GameState) -> None:
+    """Short sellers pile into falling stocks, short-seller attacks and stocks the
+    players and funds are shorting, and drift out again when the reasons fade.
+    The borrow fee follows."""
+    crowd = {t: 0 for t in st.companies}
+    for a in st.accounts:
+        if a.bankrupt:
+            continue
+        eq = max(1.0, accounts.equity(st, a))
+        for t, sh in a.shorts.items():
+            if sh * st.companies[t].price >= 0.02 * eq:
+                crowd[t] += 1
+    attacked = {s.ticker for s in st.storylines if s.active and s.kind == "short_report"}
+    for t, c in st.companies.items():
+        h = c.price_history
+        drop = max(0.0, 1.0 - h[-1] / h[-14]) if len(h) >= 14 else 0.0
+        target = 0.02 + 0.35 * drop + 0.03 * crowd[t] + (0.08 if t in attacked else 0.0)
+        c.short_interest = market.clamp(c.short_interest + 0.25 * (target - c.short_interest), 0.005, 0.5)
+        c.borrow_fee = market.borrow_fee_for(c.short_interest)
+
+
 # ---------------------------------------------------------------------------
 # Macro news: data releases, central bank meetings, oil shocks
 # ---------------------------------------------------------------------------
@@ -126,6 +148,20 @@ def policy_rule(gdp: float, inflation: float) -> float:
 def _next_rate(current: float, target: float) -> float:
     step = market.clamp(target - current, -0.5, 0.5)
     return round((current + step) * 4) / 4.0
+
+
+def public_growth(m: Macro) -> float:
+    """The market's read of growth: the last GDP figure, updated by the business
+    survey (which leads GDP). PMI 50 ~ 2% growth, each point ~0.3%."""
+    return 0.5 * m.reported_gdp + 0.5 * (0.02 + (m.pmi - 50.0) / 350.0)
+
+
+def update_rate_expectation(m: Macro) -> None:
+    """Markets guess the next decision from public data plus what the bank's last
+    decision revealed about its own (better) information."""
+    target = policy_rule(public_growth(m), m.reported_inflation) + m.cb_lean
+    # Priced as odds, not a single call: e.g. 3.12% = a cut is about half priced in
+    m.cb_expectation = round(m.policy_rate + market.clamp(target - m.policy_rate, -0.5, 0.5), 2)
 
 
 def macro_releases(st: GameState, rng: random.Random) -> None:
@@ -142,7 +178,8 @@ def macro_releases(st: GameState, rng: random.Random) -> None:
         news.post(st, "macro", None, "Economy grew at an annualised %.1f%% (previous %.1f%%); inflation %.1f%% (previous %.1f%%)"
                   % (m.reported_gdp * 100, expected_gdp * 100, m.reported_inflation * 100, expected_infl * 100),
                   "Statistics Bureau", tone)
-        m.cb_expectation = _next_rate(m.policy_rate, policy_rule(m.reported_gdp, m.reported_inflation))
+        m.cb_lean *= 0.5                 # fresh data replaces what was inferred
+        update_rate_expectation(m)
         m.next_data_week = st.week + 4
 
     if st.week >= m.next_pmi_week:
@@ -157,15 +194,19 @@ def macro_releases(st: GameState, rng: random.Random) -> None:
         news.post(st, "macro", None, "Business survey: %.1f (previous %.1f) - purchasing managers see activity %s"
                   % (m.pmi, old_pmi, word), "Purchasing Managers' Survey", 1 if m.pmi > old_pmi else -1)
         # Investors get more nervous as surveys weaken, but only adjust gradually
-        target_premium = market.EQUITY_RISK_PREMIUM + 0.0012 * market.clamp(50 - m.pmi, -4, 10)
-        m.risk_premium += 0.5 * (target_premium - m.risk_premium)
+        target_premium = market.EQUITY_RISK_PREMIUM + 0.0006 * market.clamp(50 - m.pmi, -4, 10)
+        m.risk_premium += 0.35 * (target_premium - m.risk_premium)
         for c in st.companies.values():
             c.sentiment += (m.pmi - old_pmi) * 0.002 * (data.SECTORS[c.sector]["cycle_score"] - 2) / 2
+        update_rate_expectation(m)
         m.next_pmi_week = st.week + 4
 
     if st.week >= m.next_cb_week:
         old = m.policy_rate
-        new = _next_rate(old, policy_rule(m.gdp_growth, m.inflation))
+        # The bank sees the economy better than the public, but not perfectly
+        cb_target = policy_rule(0.5 * m.gdp_growth + 0.5 * public_growth(m),
+                                0.5 * m.inflation + 0.5 * m.reported_inflation)
+        new = _next_rate(old, cb_target)
         surprise = new - m.cb_expectation
         m.policy_rate = new
         m.rate_history.append([st.week, new])
@@ -176,14 +217,16 @@ def macro_releases(st: GameState, rng: random.Random) -> None:
             verb = "cuts interest rates to %.2f%%" % new
         else:
             verb = "holds interest rates at %.2f%%" % new
-        exp_text = "as expected" if abs(surprise) < 0.01 else "markets expected %.2f%%" % m.cb_expectation
+        exp_text = "as expected" if abs(surprise) < 0.05 else "markets had priced %.2f%%" % m.cb_expectation
         news.post(st, "macro", None, "%s %s (%s)" % (data.CENTRAL_BANK.capitalize(), verb, exp_text), "Central Bank",
                   -1 if new > old else (1 if new < old else 0))
         if abs(surprise) > 0.01:
             for c in st.companies.values():
                 c.sentiment -= surprise * 0.06 * c.market_beta
         m.next_cb_week = st.week + 6
-        m.cb_expectation = _next_rate(m.policy_rate, policy_rule(m.reported_gdp, m.reported_inflation))
+        public_target = policy_rule(public_growth(m), m.reported_inflation)
+        m.cb_lean = market.clamp(cb_target - public_target, -1.0, 1.0)
+        update_rate_expectation(m)
 
     if rng.random() < 1 / 45:
         jump = rng.uniform(0.10, 0.22) * rng.choice([1, -1])

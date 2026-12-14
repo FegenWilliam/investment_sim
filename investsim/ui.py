@@ -4,7 +4,7 @@ import os
 import time
 from typing import Dict, List, Optional
 
-from . import accounts, ai, data, engine
+from . import accounts, ai, data, engine, news
 from .models import Account
 from .public import PublicView
 from .save import OldSaveError, load_game, save_game
@@ -140,8 +140,8 @@ class UI:
             v.price(t), big_money(info["market_cap"]), "%.1f" % pe if pe else "n/a", info["dividend_q"],
             v.dividend_yield(t) * 100, info["liquidity"]))
         print("Sector: %s (%d/5). %s" % (info["cyclicality"], info["cycle_score"], info["sector_blurb"]))
-        print("Balance sheet: cash %s, debt %s.   Cost to borrow shares for shorting: %.1f%%/yr" % (
-            big_money(info["cash"]), big_money(info["debt"]), info["borrow_fee"] * 100))
+        print("Balance sheet: cash %s, debt %s.   Short interest %.1f%%, cost to borrow shares: %.1f%%/yr" % (
+            big_money(info["cash"]), big_money(info["debt"]), info["short_interest"] * 100, info["borrow_fee"] * 100))
         print("CEO %s (since %s) - %s" % (info["ceo"], week_label(info["ceo_since"]),
                                           data.MANAGEMENT_STYLES[info["style"]]))
         hist = v.history(t, 52)
@@ -186,8 +186,8 @@ class UI:
             for n in items[-10:]:
                 print("  [%s] %s" % (week_label(n.week), n.headline))
             for r in rumors[-5:]:
-                print("  [%s] RUMOR via %s (%.0f%% track record): %s" % (
-                    week_label(r["week"]), r["outlet"], r["precision"] * 100, r["headline"]))
+                print("  [%s] RUMOR via %s (%.0f%% track record): %s (judged by wk %d)" % (
+                    week_label(r["week"]), r["outlet"], r["precision"] * 100, r["headline"], r["deadline"]))
         if acct:
             self._position_line(acct, t)
 
@@ -230,7 +230,9 @@ class UI:
             for n in rumors:
                 _, _, prec = v.outlet_record(n.source)
                 when = "" if weeks == 1 else "[wk %d] " % n.week
-                print("  %s%-12s (%2.0f%% right) %s" % (when, n.source, prec * 100, n.headline))
+                r = v.rumor(n.ref)
+                by = " (judged by wk %d)" % r["deadline"] if r and not r["resolved"] else ""
+                print("  %s%-12s (%2.0f%% right) %s%s" % (when, n.source, prec * 100, n.headline, by))
         if not shown:
             print("Quiet week - no news.")
 
@@ -266,7 +268,9 @@ class UI:
     def sources_screen(self) -> None:
         v = self.view
         self.header("SOURCES & TRACK RECORDS")
-        print("News outlets - a rumor counts as right if what it claimed turned out to be true.\n")
+        print("News outlets - a rumor counts as right if what it claimed turned out to be true. A rumor")
+        print("about a dated event (results, a trial, a verdict) is judged on that date; any other rumor")
+        print("that has not come true within %d weeks counts as wrong.\n" % news.RUMOR_HORIZON)
         for outlet, cfg in data.OUTLETS.items():
             c, n, prec = v.outlet_record(outlet)
             print("  %-12s %3d of %3d rumors right (%2.0f%%)  %s" % (outlet, c, n, c * 100.0 / max(1, n),
@@ -298,7 +302,7 @@ class UI:
         descriptions = {
             "value": "Buys stocks that look cheap against their earnings; follows insider buying and the best analysts.",
             "momentum": "Backs companies that keep beating expectations; uses stop-losses.",
-            "event": "Trades earnings surprises, over-reactions, insider buying and credible rumors.",
+            "event": "Trades earnings surprises, over-reactions, insider buying, credible rumors and table talk.",
             "macro": "Reads the business survey, interest rates and oil to rotate between sectors.",
         }
         for a in self.game.ai_funds():
@@ -454,6 +458,7 @@ class UI:
  4 News archive        9 Cover short     14 Save game
  5 Calendar           10 Index fund / T-bills   15 My portfolio
  0 End turn            Shortcuts: buy TECH 5000 | sell TECH all | info TECH | help
+                      'note TEXT' says something to the table
                       'chatbot' hands this seat to an AI chatbot via files"""
 
     def player_turn(self, a: Account) -> bool:
@@ -506,6 +511,10 @@ class UI:
                 self.save_prompt()
             elif word in ("15", "portfolio", "p"):
                 self.portfolio(a)
+            elif word == "note":
+                text = cmd.split(None, 1)[1] if len(parts) > 1 else ask("Note to the table: ")
+                news.add_chatter(self.st, a.name, text)
+                print('%s says: "%s" (the other players and the funds will see it)' % (a.name, text.strip()))
             elif word in ("help", "h", "?"):
                 print(HELP)
             elif word == "chatbot":
@@ -663,7 +672,9 @@ HOW THE MARKET WORKS
 MONEY RULES
 - Buy more than your cash and you borrow on margin (interest = rate + 2.5%).
 - Total exposure is capped at 2x your net worth. Below 25% equity you get force-sold.
-- Shorting: you pay dividends and a borrowing fee. T-bills pay the interest rate.
+- Shorting: you pay dividends and a borrowing fee, which rises when many are short
+  (including the other players and funds). T-bills pay the interest rate
+  and must be paid for with cash (no margin).
 
 COMMANDS: buy TICKER AMOUNT | sell TICKER all/AMOUNT/50% | short ... | cover ...
           info TICKER | portfolio | quit"""

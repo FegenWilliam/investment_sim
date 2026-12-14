@@ -214,7 +214,7 @@ ANALYST_FIRMS = {
                          "description": "Boutique research shop known for deep company work."},
     "Crestmark Securities": {"skill": 0.35, "herding": 0.30,
                              "description": "Big brokerage research desk."},
-    "Bluefin Partners": {"skill": 0.12, "herding": 0.55,
+    "Bluefin Partners": {"skill": 0.12, "herding": 0.55, "momentum": 0.6,
                          "description": "Momentum-minded sell-side firm."},
 }
 

@@ -68,7 +68,8 @@ class Company:
     price_history: List[float] = field(default_factory=list)
     earnings: List[EarningsReport] = field(default_factory=list)
     reported_cores: List[float] = field(default_factory=list)   # operating EPS the market saw at each report
-    borrow_fee: float = 0.005    # annual cost of borrowing shares to short
+    borrow_fee: float = 0.005    # annual cost of borrowing shares to short (follows short_interest)
+    short_interest: float = 0.02  # share of the stock sold short across the whole market (public)
     disruption_weeks: int = 0    # weeks left of a strike / supply disruption
     disruption_hit: float = 0.0  # share of earnings lost while disrupted
 
@@ -88,6 +89,7 @@ class Macro:
     cb_expectation: float        # what markets expect at the next meeting
     risk_premium: float = 0.05   # extra return investors demand from stocks (rises when business is gloomy)
     pmi: float = 50.0            # business survey: above 50 = businesses expect growth (leads GDP)
+    cb_lean: float = 0.0         # how far the bank's last decision went beyond what public data implied
     next_pmi_week: int = 4
     pmi_history: List[List[float]] = field(default_factory=list)
     sector_demand: Dict[str, float] = field(default_factory=dict)   # HIDDEN sector-wide demand shocks
@@ -146,9 +148,10 @@ class Rumor:
     fact: str                    # hidden fact key; "" means the outlet made it up
     direction: int               # what the rumor claims: +1 good / -1 bad
     headline: str
-    deadline: int                # unresolved fabrications are judged false after this week
+    deadline: int                # public: judged false if it has not come true by this week
     resolved: bool = False
     correct: Optional[bool] = None
+    kind: str = ""               # what the rumor is about (earnings, trial, dividend...)
 
 
 @dataclass
@@ -212,6 +215,7 @@ class GameState:
     analyst_calls: List[AnalystCall] = field(default_factory=list)
     analyst_stats: Dict[str, List[int]] = field(default_factory=dict)  # firm -> [correct, resolved]
     insider_trades: List[InsiderTrade] = field(default_factory=list)
+    chatter: List[List[Any]] = field(default_factory=list)   # player notes: [week, name, text, id]
     start_week: int = 0          # week the players joined (after the warm-up history)
     start_index: float = 1000.0  # index level when the players joined
     index_level: float = 1000.0

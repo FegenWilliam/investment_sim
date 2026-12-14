@@ -20,16 +20,32 @@ def _view(state: GameState, c: Company, firm: str, rng: random.Random) -> float:
     w = cfg["skill"]
     view = math.exp((1 - w) * math.log(fair_value(c, state.macro)) + w * math.log(true_value(state, c)))
     view *= math.exp(rng.gauss(0, 0.08 * (1 - w)))
+    hist = c.price_history
+    if cfg.get("momentum") and len(hist) >= 14:     # chases the last quarter's move
+        view *= math.exp(cfg["momentum"] * math.log(hist[-1] / hist[-14]))
     h = cfg["herding"]
     return math.exp((1 - h) * math.log(view) + h * math.log(c.price))
 
 
+BAND = 0.05    # a Hold means "within 5% of the market", which is also how Holds are graded
+
+
 def _rating(target: float, price: float) -> str:
-    if target > price * 1.10:
+    if target > price * (1 + BAND):
         return "Buy"
-    if target < price * 0.93:
+    if target < price * (1 - BAND):
         return "Sell"
     return "Hold"
+
+
+def _stale(rating: str, target: float, price: float) -> bool:
+    """The price has moved so far that the rating contradicts the firm's own target."""
+    upside = target / price - 1.0
+    if rating == "Hold":
+        return abs(upside) > 2 * BAND
+    if rating == "Buy":
+        return upside < 0.0
+    return upside > 0.0
 
 
 def init_ratings(state: GameState, rng: random.Random) -> None:
@@ -38,7 +54,7 @@ def init_ratings(state: GameState, rng: random.Random) -> None:
         for firm in data.ANALYST_FIRMS:
             target = _view(state, c, firm, rng)
             state.ratings[c.ticker][firm] = [_rating(target, c.price), round(target, 2), state.week]
-    prior = {"Halvorsen & Pike": 0.66, "Crestmark Securities": 0.52, "Bluefin Partners": 0.40}
+    prior = {"Halvorsen & Pike": 0.58, "Crestmark Securities": 0.53, "Bluefin Partners": 0.46}   # ~ their real hit rates
     for firm in data.ANALYST_FIRMS:
         total = 30
         correct = sum(1 for _ in range(total) if rng.random() < prior[firm])
@@ -53,10 +69,14 @@ def analyst_precision(state: GameState, firm: str) -> float:
 def update_ratings(state: GameState, rng: random.Random, reported: set) -> None:
     for c in state.companies.values():
         for firm in data.ANALYST_FIRMS:
-            chance = 0.35 if c.ticker in reported else 0.05
+            old_rating, old_target, rated_week = state.ratings[c.ticker][firm]
+            chance = 0.35 if c.ticker in reported else 0.06
+            if _stale(old_rating, old_target, c.price):
+                chance = max(chance, 0.4)
+            elif state.week - rated_week > 26:     # coverage is refreshed at least twice a year
+                chance = max(chance, 0.25)
             if rng.random() > chance:
                 continue
-            old_rating, old_target, _ = state.ratings[c.ticker][firm]
             target = _view(state, c, firm, rng)
             rating = _rating(target, c.price)
             state.ratings[c.ticker][firm] = [rating, round(target, 2), state.week]
