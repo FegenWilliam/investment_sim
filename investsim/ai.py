@@ -328,4 +328,7 @@ def act(state: GameState, a: Account) -> List[str]:
         return []
     a.memory["last_rebalance"] = state.week
     targets, index_w, reasons = STRATEGIES[a.strategy](v, a)
-    return rebalance(state, a, targets, index_w, reasons)
+    notes = rebalance(state, a, targets, index_w, reasons)
+    if notes:
+        a.memory["last_notes"] = [state.week, notes]     # shown to chatbot players
+    return notes

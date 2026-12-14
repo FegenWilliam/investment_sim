@@ -52,6 +52,48 @@ Granite Value Partners (value), Velocity Capital (earnings momentum), Catalyst
 Event Fund (news and rumors) and Atlas Macro (business cycle) see only what you
 see. Check what they hold and why under *Rivals*.
 
+## Playing against a chatbot (Claude or another LLM)
+
+Any human seat can be played by a chatbot through files, so the chatbot never
+needs the save file (which holds hidden information). Answer "y" to *Is NAME
+played by an AI chatbot?* when setting up a game, or type `chatbot` during a
+player's turn to hand that seat over.
+
+The game then keeps a folder `handoff/<NAME>/`. Give the chatbot access to
+that folder only:
+
+- `README.md`: rules, order format and everything that never changes (read once)
+- `turn.md`: this week's briefing: account, market table, everything new since its
+  last turn, calendar, economy, track records, rivals and the results of its last orders
+- `companies.md`: compact snapshot of every company, to look at only when needed
+- `memo.md`: the chatbot's own notes, replaced whenever its orders include `memo` lines
+- `orders.txt`: written by the chatbot, for example:
+
+  ```
+  WEEK 12
+  memo BANK long on rate cuts; exit if PMI < 48.
+  note Rates look set to fall.
+  buy BANK 15000
+  sell TECH 50%
+  tbills buy all
+  END
+  ```
+
+- `results.md`: what happened to its last orders
+
+The files are made for long games: they are replaced each week, never appended
+to, and news appears only once, so a week costs about 3-4k characters of
+reading (roughly 1-1.5k tokens) however long the game runs.
+
+On the chatbot's turn the game writes the briefing and waits. Tell the chatbot
+"it's your turn", and the game picks up `orders.txt` by itself once the chatbot
+saves it. If the file has a mistake, nothing is traded, `results.md` explains
+why, and the chatbot writes the file again. Press Ctrl+C while waiting to skip
+its turn, play the turn yourself, save, or quit.
+
+The briefings are made from the same screens a human player sees, so they
+contain nothing hidden.
+
 ## Development
 
 ```bash

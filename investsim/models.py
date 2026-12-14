@@ -178,6 +178,7 @@ class InsiderTrade:
 class Account:
     name: str
     is_ai: bool = False
+    chatbot: bool = False        # human seat played by an LLM through handoff/ files
     strategy: str = ""
     cash: float = 100000.0
     longs: Dict[str, float] = field(default_factory=dict)
