@@ -1,9 +1,7 @@
 """Terminal interface."""
-import io
 import math
 import os
 import time
-from contextlib import redirect_stdout
 from typing import Dict, List, Optional
 
 from . import accounts, ai, data, engine
@@ -87,7 +85,6 @@ def week_label(w: int) -> str:
 class UI:
     def __init__(self, game: engine.Game):
         self.game = game
-        self.last_week_text = ""     # last week's results screen, for chatbot briefings
 
     @property
     def st(self):
@@ -529,7 +526,7 @@ class UI:
             print("\n%s is bankrupt and sits out." % a.name)
             return True
         handoff.clear_stale(self.st, a)
-        handoff.write_turn(self, a, self.last_week_text)
+        handoff.write_turn(self, a)
         d = os.path.abspath(handoff.folder(a.name))
         print("\n" + "#" * 78)
         print("%s - %s's turn (chatbot)" % (self.week_text(), a.name))
@@ -625,11 +622,7 @@ class UI:
             for fund in self.game.ai_funds():
                 ai_notes.extend(ai.act(self.st, fund))
             report = self.game.step()
-            buf = io.StringIO()
-            with redirect_stdout(buf):
-                self.week_results(report, ai_notes)
-            self.last_week_text = buf.getvalue().strip("\n")
-            print(self.last_week_text)
+            self.week_results(report, ai_notes)
             if self.game.is_over():
                 break
             if self.game.humans() and all(a.bankrupt for a in self.game.humans()):

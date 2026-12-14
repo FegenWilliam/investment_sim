@@ -3,7 +3,7 @@ import inspect
 import re
 
 import helpers  # noqa: F401
-from investsim import ai, news
+from investsim import ai, handoff, news
 from investsim.engine import new_game
 from investsim.models import Rumor
 
@@ -38,6 +38,12 @@ def test_ai_strategies_use_public_view_only():
     # strategy code must not peek at hidden company/macro truth
     for word in HIDDEN:
         assert word not in src, "ai.py reads hidden field %r" % word
+
+
+def test_chatbot_briefings_use_public_view_only():
+    src = inspect.getsource(handoff)
+    for word in HIDDEN + ["accuracy", "fabrication", "leak_rate", "skill", "herding", "regime"]:
+        assert word not in src, "handoff.py reads hidden field %r" % word
     for fn in ai.STRATEGIES.values():
         params = list(inspect.signature(fn).parameters)
         assert params[0] == "v", fn.__name__
